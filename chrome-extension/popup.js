@@ -481,7 +481,8 @@ checkReferralBtn.addEventListener("click", async () => {
     checkReferralBtn.disabled = false;
     if (response.found) {
       referralStatusEl.classList.add("ok");
-      referralStatusEl.textContent = `Yes — you have a referral at ${response.matchedCompany}: ${response.referrerName}.`;
+      const phoneSuffix = response.referrerPhone ? ` (${response.referrerPhone})` : "";
+      referralStatusEl.textContent = `Yes — you have a referral at ${response.matchedCompany}: ${response.referrerName}${phoneSuffix}.`;
     } else {
       referralStatusEl.textContent = response.companyGuess
         ? `No referral found for "${response.companyGuess}".`

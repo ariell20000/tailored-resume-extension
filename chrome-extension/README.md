@@ -161,14 +161,26 @@ call:
    page's `og:site_name` meta tag.
 2. `checkReferral()` compares that guess (case-insensitive, with common legal suffixes like "Inc"/
    "Ltd"/"LLC" stripped so "Acme Inc." matches "Acme") against your referral list from the options
-   page. If nothing matches, it falls back to a plain case-insensitive substring search for each
-   referral's company name across the page title and extracted job description text, in case the
-   selector-based guess missed.
-3. The popup reports whether a match was found and, if so, who your referral contact is there.
+   page — checking both a referral's `company` and, if set, its `companyEn` (see below). If
+   nothing matches, it falls back to a plain case-insensitive substring search for each of those
+   names across the page title and extracted job description text, in case the selector-based
+   guess missed.
+3. The popup reports whether a match was found and, if so, who your referral contact is there
+   (and their phone number, if you saved one).
 
 Manage your referral list from the options page (**Edit master resume** → Referrals): add a
-company name and the referrer's name, saved to `chrome.storage.local` under `referrals` — same
-add/remove list pattern as the PDF section-order editor.
+company name, the referrer's name, and optionally a phone number, saved to `chrome.storage.local`
+under `referrals` — same add/remove list pattern as the PDF section-order editor.
+
+**Hebrew company names:** since job postings are almost always in English, a referral saved under
+a Hebrew company name (e.g. "מובילאיי") wouldn't otherwise match. When you add one, `options.js`
+detects the Hebrew text (`containsHebrew` in `company-translations.js`) and looks it up in a
+Hebrew → English dictionary — a useful built-in set (`DEFAULT_COMPANY_TRANSLATIONS`) plus whatever
+you've added yourself in the **Company Name Translations** section below Referrals. If found, the
+English form is stored alongside as `companyEn` and checked too (e.g. "מובילאיי" → "Mobileye").
+Add any company not already covered from that same section — merged over the defaults and saved
+under `chrome.storage.local`'s `companyTranslations` key, the same "defaults + your additions"
+pattern the autofill field-matching rules use.
 
 ## Master resume & CV history
 

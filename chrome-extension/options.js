@@ -63,14 +63,100 @@ document.getElementById("saveAddress").addEventListener("click", () => {
   });
 });
 
+// ---- Company Name Translations ----
+// Plain object { "Hebrew name": "English name" }. Merged over
+// self.DEFAULT_COMPANY_TRANSLATIONS (company-translations.js), same
+// "defaults + user additions" pattern as autofill rules. Used below when
+// adding a referral, and by content-script.js when matching referrals
+// against the current page.
+
+const translationListEl = document.getElementById("translationList");
+const newTranslationHebrewEl = document.getElementById("newTranslationHebrew");
+const newTranslationEnglishEl = document.getElementById("newTranslationEnglish");
+const translationsStatusEl = document.getElementById("translationsStatus");
+
+let companyTranslations = { ...self.DEFAULT_COMPANY_TRANSLATIONS };
+
+function renderTranslationList() {
+  translationListEl.innerHTML = "";
+  Object.entries(companyTranslations).forEach(([heb, eng]) => {
+    const li = document.createElement("li");
+
+    const hebSpan = document.createElement("span");
+    hebSpan.className = "hebrew";
+    hebSpan.textContent = heb;
+    li.appendChild(hebSpan);
+
+    const arrowSpan = document.createElement("span");
+    arrowSpan.className = "arrow";
+    arrowSpan.textContent = "→";
+    li.appendChild(arrowSpan);
+
+    const engSpan = document.createElement("span");
+    engSpan.className = "english";
+    engSpan.textContent = eng;
+    li.appendChild(engSpan);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.textContent = "Remove";
+    removeBtn.addEventListener("click", () => {
+      delete companyTranslations[heb];
+      renderTranslationList();
+    });
+    li.appendChild(removeBtn);
+
+    translationListEl.appendChild(li);
+  });
+}
+
+document.getElementById("addTranslationBtn").addEventListener("click", () => {
+  const heb = newTranslationHebrewEl.value.trim();
+  const eng = newTranslationEnglishEl.value.trim();
+  if (!heb || !eng) return;
+  companyTranslations[heb] = eng;
+  renderTranslationList();
+  newTranslationHebrewEl.value = "";
+  newTranslationEnglishEl.value = "";
+  newTranslationHebrewEl.focus();
+});
+
+chrome.storage.local.get(["companyTranslations"], (data) => {
+  if (data.companyTranslations && typeof data.companyTranslations === "object") {
+    companyTranslations = { ...self.DEFAULT_COMPANY_TRANSLATIONS, ...data.companyTranslations };
+  }
+  renderTranslationList();
+});
+
+document.getElementById("saveTranslations").addEventListener("click", () => {
+  chrome.storage.local.set({ companyTranslations }, () => {
+    translationsStatusEl.textContent = "Saved.";
+    setTimeout(() => (translationsStatusEl.textContent = ""), 2000);
+  });
+});
+
+document.getElementById("resetTranslations").addEventListener("click", () => {
+  companyTranslations = { ...self.DEFAULT_COMPANY_TRANSLATIONS };
+  renderTranslationList();
+  chrome.storage.local.set({ companyTranslations }, () => {
+    translationsStatusEl.textContent = "Reset to default and saved.";
+    setTimeout(() => (translationsStatusEl.textContent = ""), 2500);
+  });
+});
+
 // ---- Referrals ----
-// Array of { company, name }. Matching against the current page's company
-// (case-insensitive) happens locally in content-script.js — this is just
-// the editable list, same add/remove list pattern as sectionOrderList above.
+// Array of { company, companyEn?, name, phone? }. Matching against the
+// current page's company (case-insensitive) happens locally in
+// content-script.js — this is just the editable list, same add/remove list
+// pattern as sectionOrderList above. If the typed company name is Hebrew and
+// a translation is known (built-in or added above), the English form is
+// stored alongside it automatically, since job postings are almost always
+// in English and matching needs that form to hit.
 
 const referralListEl = document.getElementById("referralList");
 const newReferralCompanyEl = document.getElementById("newReferralCompany");
 const newReferralNameEl = document.getElementById("newReferralName");
+const newReferralPhoneEl = document.getElementById("newReferralPhone");
 const referralsStatusEl = document.getElementById("referralsStatus");
 
 let referrals = [];
@@ -82,13 +168,22 @@ function renderReferralList() {
 
     const companySpan = document.createElement("span");
     companySpan.className = "company";
-    companySpan.textContent = ref.company;
+    companySpan.textContent = ref.companyEn && ref.companyEn !== ref.company
+      ? `${ref.company} (${ref.companyEn})`
+      : ref.company;
     li.appendChild(companySpan);
 
     const nameSpan = document.createElement("span");
     nameSpan.className = "name";
     nameSpan.textContent = ref.name;
     li.appendChild(nameSpan);
+
+    if (ref.phone) {
+      const phoneSpan = document.createElement("span");
+      phoneSpan.className = "phone";
+      phoneSpan.textContent = ref.phone;
+      li.appendChild(phoneSpan);
+    }
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
@@ -106,11 +201,21 @@ function renderReferralList() {
 document.getElementById("addReferralBtn").addEventListener("click", () => {
   const company = newReferralCompanyEl.value.trim();
   const name = newReferralNameEl.value.trim();
+  const phone = newReferralPhoneEl.value.trim();
   if (!company || !name) return;
-  referrals.push({ company, name });
+
+  const entry = { company, name };
+  if (phone) entry.phone = phone;
+  if (self.containsHebrew(company)) {
+    const translated = self.translateHebrewCompanyName(company, companyTranslations);
+    if (translated) entry.companyEn = translated;
+  }
+
+  referrals.push(entry);
   renderReferralList();
   newReferralCompanyEl.value = "";
   newReferralNameEl.value = "";
+  newReferralPhoneEl.value = "";
   newReferralCompanyEl.focus();
 });
 

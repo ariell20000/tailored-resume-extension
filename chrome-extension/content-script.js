@@ -841,12 +841,21 @@ function normalizeCompanyName(s) {
     .trim();
 }
 
-// Returns { found, referrerName?, matchedCompany?, companyGuess, matchType? }.
-// Tries the site-specific company-name guess first (normalized, fuzzy
-// contains-match); if that doesn't hit anything, falls back to a plain
-// case-insensitive substring search of each referral's company name across
-// the page title + extracted job description text, for pages the
-// selectors above don't cover.
+// A referral's company name(s) to check against the page — the as-typed
+// name plus, if it was Hebrew and had a known translation (set in
+// options.js when the referral was added), the English form too. Job
+// postings are almost always in English, so that translated form is usually
+// the one that actually matches.
+function referralCompanyNames(ref) {
+  return [ref.company, ref.companyEn].filter(Boolean);
+}
+
+// Returns { found, referrerName?, referrerPhone?, matchedCompany?,
+// companyGuess, matchType? }. Tries the site-specific company-name guess
+// first (normalized, fuzzy contains-match); if that doesn't hit anything,
+// falls back to a plain case-insensitive substring search of each
+// referral's company name(s) across the page title + extracted job
+// description text, for pages the selectors above don't cover.
 function checkReferral(referrals) {
   const list = Array.isArray(referrals) ? referrals : [];
   const guess = extractCompanyName();
@@ -855,10 +864,19 @@ function checkReferral(referrals) {
   if (normGuess) {
     for (const ref of list) {
       if (!ref || !ref.company) continue;
-      const normRef = normalizeCompanyName(ref.company);
-      if (!normRef) continue;
-      if (normGuess === normRef || normGuess.includes(normRef) || normRef.includes(normGuess)) {
-        return { found: true, referrerName: ref.name, matchedCompany: ref.company, companyGuess: guess, matchType: "company" };
+      for (const candidate of referralCompanyNames(ref)) {
+        const normRef = normalizeCompanyName(candidate);
+        if (!normRef) continue;
+        if (normGuess === normRef || normGuess.includes(normRef) || normRef.includes(normGuess)) {
+          return {
+            found: true,
+            referrerName: ref.name,
+            referrerPhone: ref.phone || "",
+            matchedCompany: candidate,
+            companyGuess: guess,
+            matchType: "company"
+          };
+        }
       }
     }
   }
@@ -867,9 +885,18 @@ function checkReferral(referrals) {
   const haystack = [guess, jd.title, jd.text].filter(Boolean).join(" \n ").toLowerCase();
   for (const ref of list) {
     if (!ref || !ref.company) continue;
-    const needle = ref.company.trim().toLowerCase();
-    if (needle && haystack.includes(needle)) {
-      return { found: true, referrerName: ref.name, matchedCompany: ref.company, companyGuess: guess, matchType: "text" };
+    for (const candidate of referralCompanyNames(ref)) {
+      const needle = candidate.trim().toLowerCase();
+      if (needle && haystack.includes(needle)) {
+        return {
+          found: true,
+          referrerName: ref.name,
+          referrerPhone: ref.phone || "",
+          matchedCompany: candidate,
+          companyGuess: guess,
+          matchType: "text"
+        };
+      }
     }
   }
 

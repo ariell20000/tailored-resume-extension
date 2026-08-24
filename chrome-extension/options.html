@@ -43,8 +43,8 @@
     border: 1px solid #d8d2c8;
   }
   button.secondary:hover { background: #f5f1e8; }
-  #status, #formatStatus, #providerStatus, #rulesStatus, #skillsStatus, #addressStatus, #referralsStatus { font-size: 13px; color: #6b645b; }
-  #status.warn, #formatStatus.warn, #providerStatus.warn, #rulesStatus.warn, #skillsStatus.warn, #addressStatus.warn, #referralsStatus.warn { color: #b5573a; }
+  #status, #formatStatus, #providerStatus, #rulesStatus, #skillsStatus, #addressStatus, #referralsStatus, #translationsStatus { font-size: 13px; color: #6b645b; }
+  #status.warn, #formatStatus.warn, #providerStatus.warn, #rulesStatus.warn, #skillsStatus.warn, #addressStatus.warn, #referralsStatus.warn, #translationsStatus.warn { color: #b5573a; }
   #charcount { font-size: 12px; color: #948d82; margin-top: 6px; }
 
   .format-grid {
@@ -68,8 +68,8 @@
     width: 40px; height: 32px; padding: 0; border: 1px solid #d8d2c8; border-radius: 6px; cursor: pointer;
   }
 
-  #sectionOrderList, #referralList { list-style: none; padding: 0; margin: 8px 0 0; }
-  #sectionOrderList li, #referralList li {
+  #sectionOrderList, #referralList, #translationList { list-style: none; padding: 0; margin: 8px 0 0; }
+  #sectionOrderList li, #referralList li, #translationList li {
     display: flex; align-items: center; gap: 8px;
     padding: 6px 10px; margin-bottom: 6px;
     border: 1px solid #d8d2c8; border-radius: 6px; background: #fdfcf9;
@@ -78,11 +78,15 @@
   #sectionOrderList li span.name { flex: 1; }
   #referralList li span.company { font-weight: 600; }
   #referralList li span.name { flex: 1; color: #6b645b; }
-  #sectionOrderList li button, #referralList li button {
+  #referralList li span.phone { color: #948d82; font-size: 12px; }
+  #translationList li span.hebrew { font-weight: 600; direction: rtl; }
+  #translationList li span.arrow { color: #948d82; }
+  #translationList li span.english { flex: 1; color: #6b645b; }
+  #sectionOrderList li button, #referralList li button, #translationList li button {
     background: none; color: #6b645b; border: 1px solid #d8d2c8;
     padding: 2px 8px; font-size: 12px; border-radius: 4px;
   }
-  #sectionOrderList li button:hover, #referralList li button:hover { background: #eee6da; }
+  #sectionOrderList li button:hover, #referralList li button:hover, #translationList li button:hover { background: #eee6da; }
   .addSection { display: flex; gap: 8px; margin-top: 10px; }
   .addSection input { flex: 1; }
 
@@ -157,17 +161,39 @@
   <p class="hint">
     Companies where you already have an inside referral. The extension's "Check for referral"
     button matches these against the company on whatever job posting you're currently viewing
-    (case-insensitive) and tells you who your contact is there.
+    (case-insensitive) and tells you who your contact is there. Type a company name in Hebrew
+    (e.g. "מובילאיי") and it's automatically translated to English too (e.g. "Mobileye"), since
+    matching happens against the job posting's page, which is almost always in English — see the
+    <b>Company Name Translations</b> list below.
   </p>
   <ul id="referralList"></ul>
   <div class="addSection">
-    <input type="text" id="newReferralCompany" placeholder="Company name" />
+    <input type="text" id="newReferralCompany" placeholder="Company name (Hebrew or English)" />
     <input type="text" id="newReferralName" placeholder="Referrer's name" />
+    <input type="text" id="newReferralPhone" placeholder="Phone (optional)" />
     <button id="addReferralBtn" class="secondary">Add</button>
   </div>
   <div class="row">
     <button id="saveReferrals">Save referrals</button>
     <span id="referralsStatus"></span>
+  </div>
+
+  <h2>Company Name Translations</h2>
+  <p class="hint">
+    Hebrew → English company-name mappings used automatically by the Referrals list above (e.g.
+    "מובילאיי" → "Mobileye"). A useful starting set is built in — add your own here for any
+    company not already covered.
+  </p>
+  <ul id="translationList"></ul>
+  <div class="addSection">
+    <input type="text" id="newTranslationHebrew" placeholder="Hebrew name (e.g. מובילאיי)" />
+    <input type="text" id="newTranslationEnglish" placeholder="English name (e.g. Mobileye)" />
+    <button id="addTranslationBtn" class="secondary">Add</button>
+  </div>
+  <div class="row">
+    <button id="saveTranslations">Save translations</button>
+    <button id="resetTranslations" class="secondary">Reset to default</button>
+    <span id="translationsStatus"></span>
   </div>
 
   <h2>Tailoring Rules</h2>
@@ -362,6 +388,7 @@
   <script src="prompt-rules.js"></script>
   <script src="resume-parser.js"></script>
   <script src="autofill-rules.js"></script>
+  <script src="company-translations.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
