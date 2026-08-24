@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Tailored Resume via Claude",
+  "version": "1.0.0",
+  "description": "Extracts the job description from the current tab, asks Claude to tailor your master resume to it, and saves a one-page PDF into a per-company folder in your CVs directory.",
+  "permissions": ["storage", "activeTab", "scripting", "tabs", "downloads", "notifications", "nativeMessaging"],
+  "host_permissions": ["https://claude.ai/*", "https://chatgpt.com/*", "https://gemini.google.com/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_page": "options.html",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["resume-parser.js", "autofill-rules.js", "content-script.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

@@ -1,0 +1,367 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Settings — Tailored Resume via Claude</title>
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    max-width: 760px;
+    margin: 32px auto;
+    padding: 0 20px 60px;
+    color: #1e1b16;
+  }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  h2 { font-size: 16px; margin: 36px 0 4px; border-top: 1px solid #eee6da; padding-top: 24px; }
+  p.hint { color: #6b645b; font-size: 13px; line-height: 1.5; }
+  textarea {
+    width: 100%;
+    height: 480px;
+    box-sizing: border-box;
+    padding: 12px;
+    font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    border: 1px solid #d8d2c8;
+    border-radius: 8px;
+    resize: vertical;
+  }
+  .row { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  button {
+    background: #c96442;
+    color: white;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { background: #b5573a; }
+  button.secondary {
+    background: white;
+    color: #4a453d;
+    border: 1px solid #d8d2c8;
+  }
+  button.secondary:hover { background: #f5f1e8; }
+  #status, #formatStatus, #providerStatus, #rulesStatus, #skillsStatus, #addressStatus, #referralsStatus { font-size: 13px; color: #6b645b; }
+  #status.warn, #formatStatus.warn, #providerStatus.warn, #rulesStatus.warn, #skillsStatus.warn, #addressStatus.warn, #referralsStatus.warn { color: #b5573a; }
+  #charcount { font-size: 12px; color: #948d82; margin-top: 6px; }
+
+  .format-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    margin-top: 16px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; font-weight: 600; color: #4a453d; }
+  .field .subhint { font-size: 11px; color: #948d82; }
+  .field input[type="number"], .field input[type="text"] {
+    padding: 7px 9px;
+    border: 1px solid #d8d2c8;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+  .color-field { display: flex; align-items: center; gap: 10px; }
+  .color-field input[type="color"] {
+    width: 40px; height: 32px; padding: 0; border: 1px solid #d8d2c8; border-radius: 6px; cursor: pointer;
+  }
+
+  #sectionOrderList, #referralList { list-style: none; padding: 0; margin: 8px 0 0; }
+  #sectionOrderList li, #referralList li {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 10px; margin-bottom: 6px;
+    border: 1px solid #d8d2c8; border-radius: 6px; background: #fdfcf9;
+    font-size: 13px;
+  }
+  #sectionOrderList li span.name { flex: 1; }
+  #referralList li span.company { font-weight: 600; }
+  #referralList li span.name { flex: 1; color: #6b645b; }
+  #sectionOrderList li button, #referralList li button {
+    background: none; color: #6b645b; border: 1px solid #d8d2c8;
+    padding: 2px 8px; font-size: 12px; border-radius: 4px;
+  }
+  #sectionOrderList li button:hover, #referralList li button:hover { background: #eee6da; }
+  .addSection { display: flex; gap: 8px; margin-top: 10px; }
+  .addSection input { flex: 1; }
+
+  .provider-options { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .provider-option {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 10px 12px; border: 1px solid #d8d2c8; border-radius: 8px; cursor: pointer;
+  }
+  .provider-option:has(input:checked) { border-color: #c96442; background: #fdf3ee; }
+  .provider-option input { margin-top: 3px; }
+  .provider-option .label { font-size: 13px; font-weight: 600; color: #1e1b16; }
+  .provider-option .desc { font-size: 12px; color: #6b645b; margin-top: 2px; }
+
+  .rule-group { margin-top: 18px; }
+  .rule-group h3 { font-size: 13px; margin: 0 0 8px; color: #4a453d; }
+  .rule-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .rule-row label { flex: 0 0 200px; font-size: 12px; font-weight: 600; color: #4a453d; }
+  .rule-row input[type="text"] {
+    flex: 1;
+    padding: 7px 9px;
+    border: 1px solid #d8d2c8;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+</style>
+</head>
+<body>
+  <h1>Master Resume</h1>
+  <p class="hint">
+    Paste the full text of your master resume here — every role, bullet, skill, and project
+    you have, even ones that don't fit on one page. When you generate a tailored prompt,
+    Claude will select and reorder only what's relevant to each job, without inventing anything.
+    Open your resume file, select all, copy, and paste it below.
+  </p>
+  <textarea id="resume" placeholder="Paste your master resume text here..."></textarea>
+  <div id="charcount"></div>
+  <div class="row">
+    <button id="save">Save</button>
+    <span id="status"></span>
+  </div>
+
+  <h2>Skills</h2>
+  <p class="hint">
+    An organized, dedicated skills list — plain text, whatever grouping/order makes sense to you
+    (e.g. "Languages:", "Frameworks:", "Tools:" or just one flat list). This is kept separate from
+    the Master Resume text above so you can maintain it as its own clean source. When set, it's
+    included alongside the master resume and the AI treats it as the authoritative skills
+    reference for building the resume's SKILLS section.
+  </p>
+  <textarea id="skills" style="height: 200px;" placeholder="e.g.&#10;Languages: Python, Java, SQL, C++&#10;Frameworks &amp; Tools: FastAPI, Docker, AWS, Git&#10;..."></textarea>
+  <div class="row">
+    <button id="saveSkills">Save skills</button>
+    <span id="skillsStatus"></span>
+  </div>
+
+  <h2>Current address</h2>
+  <p class="hint">
+    Used only by "Auto-fill this application" for address/city/current-location fields on job
+    forms — kept separate from the Master Resume text so it's never printed on the generated
+    resume PDF.
+  </p>
+  <div class="field">
+    <input type="text" id="address" style="width: 100%; box-sizing: border-box;" placeholder="e.g. 123 Main St, Apt 4, Springfield, USA" />
+  </div>
+  <div class="row">
+    <button id="saveAddress">Save address</button>
+    <span id="addressStatus"></span>
+  </div>
+
+  <h2>Referrals</h2>
+  <p class="hint">
+    Companies where you already have an inside referral. The extension's "Check for referral"
+    button matches these against the company on whatever job posting you're currently viewing
+    (case-insensitive) and tells you who your contact is there.
+  </p>
+  <ul id="referralList"></ul>
+  <div class="addSection">
+    <input type="text" id="newReferralCompany" placeholder="Company name" />
+    <input type="text" id="newReferralName" placeholder="Referrer's name" />
+    <button id="addReferralBtn" class="secondary">Add</button>
+  </div>
+  <div class="row">
+    <button id="saveReferrals">Save referrals</button>
+    <span id="referralsStatus"></span>
+  </div>
+
+  <h2>Tailoring Rules</h2>
+  <p class="hint">
+    The instructions that tell the AI how to select/reorder/word your resume for each job —
+    plain English, numbered, edit freely. This is the middle part of the prompt only; the JSON
+    schema and output-format instructions around it aren't shown here since breaking those would
+    stop the PDF from generating.
+  </p>
+  <textarea id="rules" style="height: 320px;" placeholder="Loading default rules..."></textarea>
+  <div class="row">
+    <button id="saveRules">Save rules</button>
+    <button id="resetRules" class="secondary">Reset to default</button>
+    <span id="rulesStatus"></span>
+  </div>
+
+  <h2>Autofill Field Matching</h2>
+  <p class="hint">
+    Controls the <b>Auto-fill this application</b> button — entirely local, no AI involved. Each
+    row lists the keywords that, when found in a form field's label, tell the extension to fill
+    that field from the matching part of your resume (comma-separated, case-insensitive, matches
+    anywhere in the label — e.g. "personal website" would also match "Your personal website
+    URL"). Add, remove, or reword keywords to fix a field that isn't being recognized on a site
+    you use.
+  </p>
+
+  <div class="rule-group">
+    <h3>Personal info</h3>
+    <div id="autofillSingleRows"></div>
+  </div>
+  <div class="rule-group">
+    <h3>Education</h3>
+    <div id="autofillEduRows"></div>
+  </div>
+  <div class="rule-group">
+    <h3>Work experience</h3>
+    <div id="autofillWorkRows"></div>
+  </div>
+  <div class="rule-group">
+    <h3>Date fields</h3>
+    <p class="hint" style="margin-top: -4px;">
+      Only filled when the field's nearby heading/fieldset text clearly says "education" or
+      "experience" — otherwise left blank rather than guessed.
+    </p>
+    <div class="rule-row">
+      <label for="autofillDateKeys">Keywords</label>
+      <input type="text" id="autofillDateKeys" />
+    </div>
+  </div>
+
+  <div class="row">
+    <button id="saveAutofillRules">Save</button>
+    <button id="resetAutofillRules" class="secondary">Reset to default</button>
+    <span id="autofillRulesStatus"></span>
+  </div>
+
+  <h2>AI Provider</h2>
+  <p class="hint">
+    Which chat site does the tailoring — the extension opens this site, you paste and send the
+    prompt, and it extracts the structured content the same way regardless of which one you pick.
+    Claude is the most thoroughly tested; ChatGPT is verified; Gemini uses best-effort selectors
+    since it couldn't be tested directly — if it doesn't work for you, let me know.
+  </p>
+  <div class="provider-options">
+    <label class="provider-option">
+      <input type="radio" name="aiProvider" value="claude" />
+      <div>
+        <div class="label">Claude (claude.ai)</div>
+        <div class="desc">Most tested. Default.</div>
+      </div>
+    </label>
+    <label class="provider-option">
+      <input type="radio" name="aiProvider" value="chatgpt" />
+      <div>
+        <div class="label">ChatGPT (chatgpt.com)</div>
+        <div class="desc">Verified working.</div>
+      </div>
+    </label>
+    <label class="provider-option">
+      <input type="radio" name="aiProvider" value="gemini" />
+      <div>
+        <div class="label">Gemini (gemini.google.com)</div>
+        <div class="desc">Best-effort — not directly verified. Report issues if it fails.</div>
+      </div>
+    </label>
+  </div>
+  <div class="row">
+    <button id="saveProvider">Save provider</button>
+    <span id="providerStatus"></span>
+  </div>
+
+  <h2>PDF Format</h2>
+  <p class="hint">
+    Controls how the generated PDF looks — colors, sizes, margins, and section order. Changes
+    apply the next time you generate a resume. Use Preview to check a change without going
+    through Claude.
+  </p>
+
+  <div class="format-grid">
+    <div class="field color-field">
+      <div>
+        <label for="headingColor">Heading / name color</label>
+        <div class="subhint">Used for your name and section headings</div>
+      </div>
+      <input type="color" id="headingColor" />
+    </div>
+    <div class="field color-field">
+      <div>
+        <label for="linkColor">Link color</label>
+        <div class="subhint">Used for LinkedIn / GitHub links</div>
+      </div>
+      <input type="color" id="linkColor" />
+    </div>
+    <div class="field color-field">
+      <div>
+        <label for="textColor">Body text color</label>
+        <div class="subhint">Bullets, descriptions, skills</div>
+      </div>
+      <input type="color" id="textColor" />
+    </div>
+    <div class="field color-field">
+      <div>
+        <label for="metaColor">Date / meta color</label>
+        <div class="subhint">Right-aligned dates next to entries</div>
+      </div>
+      <input type="color" id="metaColor" />
+    </div>
+    <div class="field">
+      <label for="margin">Page margin (pt)</label>
+      <input type="number" id="margin" min="20" max="80" step="1" />
+    </div>
+    <div class="field">
+      <label for="nameSize">Name font size (pt)</label>
+      <input type="number" id="nameSize" min="12" max="32" step="0.5" />
+    </div>
+    <div class="field">
+      <label for="headingSize">Section heading size (pt)</label>
+      <input type="number" id="headingSize" min="8" max="16" step="0.5" />
+    </div>
+    <div class="field">
+      <label for="bodySize">Body text size (pt)</label>
+      <input type="number" id="bodySize" min="7" max="13" step="0.5" />
+    </div>
+    <div class="field">
+      <label for="contactSize">Contact line size (pt)</label>
+      <input type="number" id="contactSize" min="6" max="12" step="0.5" />
+    </div>
+    <div class="field">
+      <label for="lineSpacing">Line spacing</label>
+      <input type="number" id="lineSpacing" min="1" max="1.8" step="0.02" />
+    </div>
+    <div class="field">
+      <label for="sectionGap">Space before each section (pt)</label>
+      <input type="number" id="sectionGap" min="4" max="30" step="1" />
+    </div>
+    <div class="field">
+      <label for="entryGap">Space between entries (pt)</label>
+      <input type="number" id="entryGap" min="0" max="20" step="1" />
+    </div>
+    <div class="field">
+      <label for="bulletIndent">Bullet indent (pt)</label>
+      <input type="number" id="bulletIndent" min="0" max="30" step="1" />
+    </div>
+    <div class="field">
+      <label for="ruleThickness">Heading rule thickness (pt)</label>
+      <input type="number" id="ruleThickness" min="0.25" max="3" step="0.25" />
+    </div>
+  </div>
+
+  <div class="field" style="margin-top: 20px;">
+    <label>Section order</label>
+    <div class="subhint">
+      Sections are placed in this order when present. Anything Claude includes that isn't in
+      this list is added at the end.
+    </div>
+    <ul id="sectionOrderList"></ul>
+    <div class="addSection">
+      <input type="text" id="newSectionName" placeholder="Add a section heading (e.g. CERTIFICATIONS)" />
+      <button type="button" id="addSectionBtn" class="secondary">Add</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <button id="saveFormat">Save format</button>
+    <button id="resetFormat" class="secondary">Reset to default</button>
+    <button id="previewFormat" class="secondary">Preview sample PDF</button>
+    <span id="formatStatus"></span>
+  </div>
+
+  <script src="pdf.js"></script>
+  <script src="render-resume.js"></script>
+  <script src="prompt-rules.js"></script>
+  <script src="resume-parser.js"></script>
+  <script src="autofill-rules.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

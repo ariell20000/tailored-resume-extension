@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Tailored Resume via Claude</title>
+<link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>Tailor my resume</h1>
+    <button id="editResume" title="Edit master resume">Edit master resume</button>
+  </header>
+
+  <div id="resumeStatus" class="status"></div>
+
+  <section>
+    <div class="section-head">
+      <label for="jd">Job description</label>
+      <button id="reextract" class="link">Re-extract from page</button>
+    </div>
+    <textarea id="jd" placeholder="Extracting job description from the current tab..."></textarea>
+    <div id="jdSource" class="hint"></div>
+  </section>
+
+  <button id="generate" class="primary">Generate tailored resume PDF</button>
+  <div id="genStatus" class="status"></div>
+
+  <div class="actions-grid">
+    <div class="action">
+      <button id="listSkills" class="secondary">List my skills by relevance</button>
+      <div id="skillsListStatus" class="status"></div>
+    </div>
+    <div class="action">
+      <button id="autofillForm" class="secondary">Auto-fill this application</button>
+      <div id="autofillStatus" class="status"></div>
+    </div>
+    <div class="action">
+      <button id="checkRelevance" class="secondary">Check relevance to my resume</button>
+      <div id="relevanceStatus" class="status"></div>
+    </div>
+    <div class="action">
+      <button id="answerQuestions" class="secondary">Answer open questions with AI</button>
+      <div id="answerQuestionsStatus" class="status"></div>
+    </div>
+    <div class="action">
+      <button id="checkReferral" class="secondary">Check for referral</button>
+      <div id="referralStatus" class="status"></div>
+    </div>
+  </div>
+
+  <details class="help">
+    <summary>How each feature works</summary>
+    Copies the prompt and opens your chosen AI site (change it in <b>Edit master resume</b> →
+    AI Provider) — press Ctrl+V then Enter there to send it (these sites block scripted
+    input, so that one step stays manual). Everything after that is automatic: the extension
+    watches for the reply, builds the PDF locally in your resume's format, and saves it into a
+    per-application folder in your CVs directory.
+    <br /><br />
+    <b>Auto-fill this application</b> works instantly and locally — no AI involved. It scans the
+    currently open application page for empty form fields, recognizes what each one is asking
+    (name, email, school, degree, company, dates, etc.) by matching its label against your master
+    resume, and writes the answer straight in. It only fills fields it can confidently match —
+    it never guesses eligibility, visa, or salary answers.
+    <br /><br />
+    <b>Check relevance to my resume</b> scans the page for job listing(s) — a whole list on a
+    search/board page, or just the one posting if that's all the page has — and asks the AI to
+    judge, per posting, whether it's worth tailoring your resume for. It leans optimistic (favors
+    "yes" unless the mismatch is clear) and marks each listing with a ✓/✗ badge (or a banner on a
+    single-posting page) plus a one-line reason. Same paste-and-send step as the buttons above.
+    <br /><br />
+    <b>Answer open questions with AI</b> finds the open-ended, free-text parts of the application
+    — things like "Why should we hire you?" or "Message to the employer" — that Auto-fill
+    correctly leaves blank, and asks the AI to write natural, first-person answers grounded in
+    your master resume (and tailored to the job description above, if present). It skips anything
+    Auto-fill would already handle. Same paste-and-send step — review the answers before
+    submitting, they're a draft, not final copy.
+    <br /><br />
+    <b>Check for referral</b> also works instantly and locally — no AI involved. It guesses the
+    hiring company's name from the current page and checks it (case-insensitive) against your
+    referral list (manage it in <b>Edit master resume</b> → Referrals), telling you right away if
+    you already have a contact there and who it is.
+  </details>
+
+  <script src="prompt-rules.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

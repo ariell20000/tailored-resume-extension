@@ -1,0 +1,19 @@
+# Personal, machine-specific settings — never committed. Copy the matching
+# .example file next to these and fill in your own values (see README.md).
+chrome-extension/native-host/config.json
+chrome-extension/native-host/com.arielresume.cvsaver.json
+chrome-extension/native-host/native-host-manifest.json
+
+# Python
+__pycache__/
+*.pyc
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Anything outside chrome-extension/ in this working folder is the author's
+# personal resume drafts, not part of the tool.
+/*.docx
+/*.pdf
+/.claude/

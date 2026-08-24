@@ -1,0 +1,9 @@
+{
+  "name": "com.arielresume.cvsaver",
+  "description": "Saves tailored resume PDFs to a local folder, organized by company/position, with git history.",
+  "path": "C:\\full\\path\\to\\this\\repo\\chrome-extension\\native-host\\native_host.bat",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://YOUR_EXTENSION_ID_HERE/"
+  ]
+}
