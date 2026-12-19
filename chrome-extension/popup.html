@@ -2,13 +2,18 @@
 <html>
 <head>
 <meta charset="utf-8" />
-<title>Tailored Resume via Claude</title>
+<title>Tailored Resume Builder</title>
 <link rel="stylesheet" href="popup.css" />
+<script src="theme.js"></script>
 </head>
 <body>
   <header>
     <h1>Tailor my resume</h1>
-    <button id="editResume" title="Edit master resume">Edit master resume</button>
+    <div class="header-actions">
+      <button id="themeToggle" title="Toggle dark mode">🌙</button>
+      <button id="openTracker" title="Open Application Tracker">Tracker</button>
+      <button id="editResume" title="Settings">Settings</button>
+    </div>
   </header>
 
   <div id="resumeStatus" class="status"></div>
@@ -46,15 +51,19 @@
       <button id="checkReferral" class="secondary">Check for referral</button>
       <div id="referralStatus" class="status"></div>
     </div>
+    <div class="action">
+      <button id="addToTracker" class="secondary">Add to Tracker</button>
+      <div id="addToTrackerStatus" class="status"></div>
+    </div>
   </div>
 
   <details class="help">
     <summary>How each feature works</summary>
-    Copies the prompt and opens your chosen AI site (change it in <b>Edit master resume</b> →
+    Copies the prompt and opens your chosen AI site (change it in <b>Settings</b> →
     AI Provider) — press Ctrl+V then Enter there to send it (these sites block scripted
     input, so that one step stays manual). Everything after that is automatic: the extension
-    watches for the reply, builds the PDF locally in your resume's format, and saves it into a
-    per-application folder in your CVs directory.
+    watches for the reply, builds the PDF locally in your resume's format, and saves it straight to
+    your Downloads folder (or auto-sorts it into company folders if you set up the optional Windows helper).
     <br /><br />
     <b>Auto-fill this application</b> works instantly and locally — no AI involved. It scans the
     currently open application page for empty form fields, recognizes what each one is asking
@@ -77,11 +86,12 @@
     <br /><br />
     <b>Check for referral</b> also works instantly and locally — no AI involved. It guesses the
     hiring company's name from the current page and checks it (case-insensitive) against your
-    referral list (manage it in <b>Edit master resume</b> → Referrals), telling you right away if
+    referral list (manage it in <b>Settings</b> → Referrals), telling you right away if
     you already have a contact there and who it is.
   </details>
 
   <script src="prompt-rules.js"></script>
+  <script src="prompt-builders.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

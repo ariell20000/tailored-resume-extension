@@ -1,4 +1,4 @@
-# Tailored Resume via Claude
+# Tailored Resume Builder
 
 Chrome extension that builds a tailored-resume PDF from your master resume + the job description
 on your current tab — using your existing Claude/ChatGPT/Gemini subscription (no API key, no API
@@ -18,17 +18,14 @@ arbitrary folder on disk on its own, so this local helper is what makes that pos
 
 ## Install (unpacked)
 
-For a complete, no-prior-knowledge walkthrough (installing Python, setting up the native host,
-the Windows registry step, etc.), see the [repo-root README](../README.md). Short version once
-that's done:
+For a beginner-friendly quick start (works on Windows, Mac, and Linux with no terminal or Python required) plus the 1-click Windows `install.bat` setup, see the [repo-root README](../README.md). Short developer summary once that's done:
 
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and select this `chrome-extension` folder.
-4. Click the extension icon, then **Edit master resume**, and paste in the full text of your
-   resume (everything — all roles, bullets, skills, projects). Save.
-5. One-time native host setup (see `native-host/` — needed once per machine, and again if you
-   move the extension folder or reinstall):
+4. Click the extension icon, then **Settings**, and paste in the full text of your
+   resume (or click **Load sample resume** to test with `sample-master-resume.txt`). Save.
+5. Optional one-time native host setup on Windows (run `native-host/install.bat`, or configure `native-host/` manually — needed once per machine, and again if you move the extension folder or reinstall):
    - `native-host/native_host.py` — the script that writes the PDF to disk. Reads its
      personal settings (your CVs folder, git commit name/email, CV filename) from
      `native-host/config.json`, which you create yourself from `config.example.json` — this
@@ -58,7 +55,7 @@ that's done:
 2. Click the extension icon. It auto-extracts the job description from the page — edit it if
    needed, or click **Re-extract from page**.
 3. Click **Generate tailored resume PDF**. A tab opens automatically to whichever AI site is
-   selected in **Edit master resume → AI Provider** (Claude, ChatGPT, or Gemini) — press
+   selected in **Settings → AI Provider** (Claude, ChatGPT, or Gemini) — press
    **Ctrl+V** then **Enter** there to send the prompt (these sites block scripted input/send, so
    that one step stays manual). Everything after that is automatic:
    - Waits for the reply and extracts the structured content (no PDF-building on the AI's side).
@@ -168,7 +165,7 @@ call:
 3. The popup reports whether a match was found and, if so, who your referral contact is there
    (and their phone number, if you saved one).
 
-Manage your referral list from the options page (**Edit master resume** → Referrals): add a
+Manage your referral list from the options page (**Settings** → Referrals): add a
 company name, the referrer's name, and optionally a phone number, saved to `chrome.storage.local`
 under `referrals` — same add/remove list pattern as the PDF section-order editor.
 
@@ -181,6 +178,70 @@ English form is stored alongside as `companyEn` and checked too (e.g. "מובי�
 Add any company not already covered from that same section — merged over the defaults and saved
 under `chrome.storage.local`'s `companyTranslations` key, the same "defaults + your additions"
 pattern the autofill field-matching rules use.
+
+## Application Tracker
+
+Click **Tracker** in the popup header to open the dashboard (`tracker.html`) in its own tab — a
+kanban board of every application you're tracking, an upcoming-dates list, and a file-repository
+view.
+
+**Adding an application:** on any job posting page, click **Add to Tracker** in the popup. It
+reuses the same page-extraction functions as the rest of the extension
+(`extractJobDescription`/`extractCompanyName` in `content-script.js`) to capture company,
+position, location, job URL, and description in one click. Clicking it again on the same
+company+position (normalized the same way referral-matching does) never silently creates a
+duplicate — it offers to update the existing record instead. You can also add or edit applications
+directly from the dashboard's **New application** button or by clicking any card.
+
+**Extraction reliability:** none of this depends on any one site's exact page structure. Company,
+position, location, and description all prefer a page's embedded schema.org `JobPosting` JSON-LD
+(the structured data most ATS platforms — Workday, Greenhouse, Lever, iCIMS, SmartRecruiters, and
+most custom "apply on our own site" career pages — publish for Google for Jobs SEO, regardless of
+domain) over scraping CSS selectors, since selectors are the first thing to break whenever a site
+redeploys. LinkedIn is a deliberate exception: it doesn't publish that JSON-LD on its logged-in job
+view, and its CSS classes are hashed/build-generated (meaningless, regenerated every deploy), so it
+gets its own durable anchors instead — a stable `id="JobDetails_AboutTheJob_<jobId>"` prefix for
+the description, the page's first `/company/`-profile link for company, and a
+`"<location> · N days ago · N applicants"` text pattern for location — verified against a live
+posting. One known LinkedIn-specific edge case: it lazy-renders the description section only once
+a real (trusted, not script-dispatched) scroll event fires on the page, so extracting *immediately*
+on a freshly-loaded, never-scrolled tab can come up empty — scrolling the posting at all (which
+anyone actually reading it before applying does naturally) resolves it; the popup's existing
+**Re-extract from page** button recovers it if not.
+
+**Data model:** application records live in `chrome.storage.local` under the `applications` key
+(schema in `application-tracker.js`, shared by content scripts, `background.js`, and `tracker.js`
+so the same status enum/normalization logic is used everywhere). Job descriptions are truncated to
+4,000 characters when saved into a tracker record (separate from the 12,000-character cap used for
+actual resume tailoring, which doesn't persist the JD at all) to keep storage usage well under
+`chrome.storage.local`'s ~10MB quota even with hundreds of applications tracked. The dashboard
+shows a warning banner if usage gets close to that limit.
+
+**CV linkage — requires the native host:** CVs themselves are never duplicated into extension
+storage; they stay exactly where `native_host.py` already saves them. When you generate a resume,
+its `applicationId` (if known) is written into `...\cvs\index.json` alongside the existing
+company/position/file fields. From an application's detail panel, **Refresh** calls a new
+`list_index` native-host action to read that file back and match it to the current application —
+first by exact `applicationId`, falling back to the same normalized company+position match used
+for popup dedupe if no exact id is found (picking the most recent match if there are several). When
+the native host is installed and the automatic match is wrong, use **Link a different file** to
+pick manually from everything `index.json` has recorded. Without the native host installed, CV
+linking shows an informational notice rather than an error — resumes generated through the
+`chrome.downloads` fallback path have no on-disk index to match against.
+
+**AI company research & interview prep:** the two buttons in an application's detail panel reuse
+the exact same manual paste-tab flow as resume generation — no API key, no direct API calls. Each
+builds a prompt (`buildCompanyResearchPrompt`/`buildInterviewPrepPrompt` in `tracker.js`), copies
+it to the clipboard, and opens your chosen AI provider's tab; paste and send it there as usual.
+`background.js`'s `RESEARCH_COMPANY`/`PREP_INTERVIEW` handlers watch for the reply through the same
+bridge resume generation uses, but write the parsed JSON straight into the application's `aiPrep`
+field instead of relaying it back to a page — a notification tells you when it's ready to view in
+the dashboard. The company-research prompt explicitly tells the AI it has no live browsing here and
+should flag uncertainty rather than invent specifics.
+
+**Upcoming view:** a plain sorted list (Today / This week / Later) derived from every
+application's interview/follow-up/response-deadline dates — no calendar widget, no background
+alarms or reminder notifications yet.
 
 ## Master resume & CV history
 
@@ -206,19 +267,92 @@ Both repos are initialized lazily on first use (`ensure_git_repo`) — nothing t
 
 ## AI Provider
 
-Pick Claude, ChatGPT, or Gemini in the options page. Claude's automation is the most tested;
-ChatGPT is verified end-to-end. Gemini's selectors are best-effort (couldn't be tested live) — if
-generation silently fails when using Gemini, that's the likely reason; the fix is updating the
-selectors in `PROVIDER_CONFIGS` (`background.js`) after inspecting Gemini's current DOM.
+Pick Claude, ChatGPT, Gemini, or a **local model (Ollama)** in the options page. Claude is the
+default — most tested, and reliable regardless of local hardware. ChatGPT is verified end-to-end;
+Gemini's selectors are best-effort (couldn't be tested live) — if generation silently fails when
+using Gemini, that's the likely reason; the fix is updating the selectors in `PROVIDER_CONFIGS`
+(`background.js`) after inspecting Gemini's current DOM. The local-model option is available for
+anyone who wants it, just not the default — see below for why.
 
-Provider behavior — including completion detection and code-block extraction — is defined in
-`PROVIDER_CONFIGS` in `background.js`:
-- `responseContainerSelectors` — where replies show up.
+Provider behavior for the chat-site options — completion detection and code-block extraction — is
+defined in `PROVIDER_CONFIGS` in `background.js`:
+- `responseContainerSelectors` — where replies show up (`[data-testid="assistant-message"]` for
+  Claude — a stable test-id attribute, chosen over a CSS class after claude.ai's actual class
+  names turned out to be hashed/build-generated and churn on every deploy).
 - `extractMode` — `"innerText"` (Claude) vs `"textContent"` (ChatGPT/Gemini — ChatGPT's code
   blocks are token-span-based and `innerText` mangles them; `textContent` doesn't).
-- `completionMode` — `"stopButton"` (Claude: waits for a Stop-generating button to appear then
-  disappear) or `"stabilize"` (ChatGPT/Gemini: no confirmed stop-button selector, so it waits for
-  the reply's text to stop changing across ~3s of polling instead).
+- `completionMode` — `"stabilize"` for all three: waits for a new reply to appear, then for its
+  text to stop changing across ~3s of polling, rather than depending on a "Stop generating"
+  button's selector (confirmed unreliable — it's exactly the kind of thing that breaks silently
+  whenever a chat site redeploys its UI).
+
+### Local model (Ollama)
+
+Runs entirely on your own computer — no browser tab, no copy/paste, no account. **Not the
+default** — tested end-to-end with `llama3.2:1b` (chosen specifically because it's small enough
+to download/run on modest hardware) and it reliably fails the resume-generation prompt
+specifically: given the *actual* prompt length (full master resume + skills + job description),
+it ignores the "reply with ONLY JSON" instruction entirely and just chats instead, with no JSON
+anywhere in the reply, every time. A bigger model (7B+) would likely do much better, but at that
+point the download/hardware requirement stops being the convenience this option is meant to be —
+hence Claude staying the default. Still available for anyone with the hardware for a larger model,
+or who's fine with the smaller one for lighter features (e.g. relevance checks, which worked fine
+in testing) even if not resume generation. Three one-time setup steps:
+
+1. Install [Ollama](https://ollama.com).
+2. Pull a model: `ollama pull llama3.2:1b` (small, ~1.3GB, a safe first download — or any other
+   instruction-tuned model you prefer; bigger models give better results but need more RAM/VRAM
+   and are slower, and a model under ~1B parameters can struggle to reliably produce valid JSON
+   for the resume-generation prompt specifically).
+3. **Allow the extension to reach Ollama.** Ollama rejects requests from origins it doesn't
+   recognize (confirmed live: it 403s a request with a `chrome-extension://...` Origin header,
+   and accepts the identical request with no Origin header) — a browser extension isn't on its
+   default allowlist. Fix it once, in PowerShell:
+   ```powershell
+   [Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "chrome-extension://*", "User")
+   ```
+   then restart Ollama (quit it from the system tray and reopen, or sign out/in) so it picks up
+   the new environment variable. Skipping this step is the #1 way local-model requests fail with
+   a 403 — the extension's own error message for a 403 repeats these exact instructions.
+
+After that, Ollama runs as a background service and just works. Every AI-backed feature (resume
+generation, relevance check, answering open questions, "list my skills," company research,
+interview prep) calls `http://localhost:11434` directly instead of opening a tab — same prompts,
+same expected JSON-reply shape, just no manual send step.
+
+Configure the server URL and model name in the options page's AI Provider section if you're not
+using the defaults (`http://localhost:11434`, `llama3.2:1b`). If Ollama isn't reachable when a
+local-model request is made, you get a clear failure notification explaining that, rather than a
+silent hang — switching the provider back to Claude/ChatGPT/Gemini always keeps working
+regardless of whether Ollama is installed.
+
+Implementation-wise, `callLocalModel`/`runLocalAi` in `background.js` POST to Ollama's
+`/api/chat` endpoint and feed the reply through the exact same `finishGeneration`/
+`finishRelevance`/etc. functions the tab-based flow uses — the only thing that differs is how the
+reply arrives, not what happens with it afterward.
+
+## Keyboard Shortcuts
+
+The four most-used actions work straight from a job page without opening the popup first, via
+Chrome's native commands API:
+
+| Shortcut (default) | Action |
+| --- | --- |
+| `Ctrl+Shift+1` | Generate tailored resume PDF |
+| `Ctrl+Shift+2` | Add this page to the Application Tracker |
+| `Ctrl+Shift+3` | Auto-fill this application form |
+| `Ctrl+Shift+4` | Check relevance to my resume |
+
+Reassign them at `chrome://extensions/shortcuts`. Each one runs via a
+`chrome.commands.onCommand` listener in `background.js` that gathers what it needs from the active
+tab's content script and storage, then dispatches through the exact same message types
+(`GENERATE_RESUME`, `ADD_APPLICATION`, `AUTOFILL_NOW`, `CHECK_RELEVANCE`) the popup's buttons use
+— including the local-model path above — so there's no separate logic to keep in sync. Results
+and failures are reported via `chrome.notifications` rather than popup status text, since the
+popup isn't necessarily open. The prompt-building functions themselves (`buildPrompt`,
+`buildRelevancePrompt`) live in `prompt-builders.js`, shared between `popup.js` and
+`background.js`, specifically so a keyboard shortcut builds byte-identical prompts to clicking
+the matching popup button.
 
 ## Customizing the PDF template
 
@@ -247,5 +381,5 @@ to right after PROJECTS (before TRAITS) regardless of the configured section ord
 - The save location (`BASE_DIR`/`MASTER_DIR` in `native_host.py`, derived from `cvsDir` in
   `native-host/config.json`) is fixed per-machine, set once during setup; the subfolder name is
   derived from the `company`/`position` fields in the JSON the AI returns (see the prompt in
-  `popup.js`), while the PDF itself is always saved under the filename you set as `cvFilename` in
+  `prompt-builders.js` and `prompt-rules.js`), while the PDF itself is always saved under the filename you set as `cvFilename` in
   `config.json`.

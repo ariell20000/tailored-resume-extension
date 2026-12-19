@@ -9,69 +9,22 @@ let skillsText = "";
 let lastTabTitle = "";
 let tailoringRules = self.DEFAULT_TAILORING_RULES;
 
-const PROVIDER_LABELS = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" };
+const PROVIDER_LABELS = { local: "the local model", claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" };
 let providerLabel = "Claude";
+let isLocalProvider = false;
 chrome.storage.local.get(["aiProvider", "tailoringRules", "skillsText"], (data) => {
-  providerLabel = PROVIDER_LABELS[data.aiProvider] || "Claude";
+  const provider = data.aiProvider || "claude";
+  providerLabel = PROVIDER_LABELS[provider] || "Claude";
+  isLocalProvider = provider === "local";
   if (data.tailoringRules && data.tailoringRules.trim()) tailoringRules = data.tailoringRules;
   skillsText = data.skillsText || "";
 });
 
-const JSON_SCHEMA_EXAMPLE = `{
-  "company": "Company Name, exactly as it appears in the job description",
-  "position": "Position/Job Title, exactly as it appears in the job description",
-  "header": {
-    "name": "Full Name",
-    "phone": "phone number",
-    "email": "email address",
-    "linkedinUrl": "full https:// LinkedIn URL, or omit if none",
-    "githubUrl": "full https:// GitHub URL, or omit if none"
-  },
-  "sections": [
-    { "heading": "EDUCATION", "type": "entries", "entries": [
-      { "title": "Degree name", "meta": "School • GPA • years", "bullets": ["optional extra line"] }
-    ]},
-    { "heading": "SKILLS", "type": "lines", "lines": [
-      { "label": "Extensive knowledge in:", "text": "comma-separated skills" },
-      { "label": "Experienced in:", "text": "comma-separated tools" }
-    ]},
-    { "heading": "PROJECTS", "type": "entries", "entries": [
-      { "title": "Project name", "meta": "", "description": "one or two sentence description" }
-    ]},
-    { "heading": "TRAITS", "type": "bullets", "bullets": ["4-5 short trait phrases — see TRAITS rule below; omit this whole section if it doesn't apply"] },
-    { "heading": "WORK EXPERIENCE", "type": "entries", "entries": [
-      { "title": "Company - Location", "meta": "start - end", "subtitle": "Role title", "bullets": ["bullet 1", "bullet 2"] }
-    ]},
-    { "heading": "VOLUNTEERING & LEADERSHIP", "type": "entries", "entries": [] }
-  ],
-  "languages": "Hebrew (native level), English (native level)"
-}`;
-
+// buildPrompt/buildRelevancePrompt live in prompt-builders.js now (shared
+// with background.js's keyboard-shortcut handlers, which can't reach into
+// this file's closures since they run without the popup open).
 function buildPrompt(resume, jobDescription, skills) {
-  const skillsBlock = skills && skills.trim()
-    ? `\n\n=== SKILLS (separate, organized reference — treat as the authoritative/most up to date source for my skills, in addition to whatever's mentioned in the master resume above) ===\n${skills}`
-    : "";
-  return `You are an expert resume writer helping me tailor my resume for a specific job application.
-
-I will give you my MASTER RESUME (every role, bullet, skill, and project I have — this is the complete, truthful source of record)${skills && skills.trim() ? ", a separate organized SKILLS list," : ""} and a JOB DESCRIPTION I'm applying to.
-
-Your task — apply DIFFERENT levels of trimming to different sections:
-
-${tailoringRules}
-
-IMPORTANT — output format:
-Reply with ONLY a single fenced code block containing valid JSON, nothing before or after it. Do not add commentary, explanation, or a preamble. Do not attempt to design or generate a PDF yourself — I only need the structured JSON content. Match this exact shape (omit sections/fields that don't apply, but keep the structure):
-
-\`\`\`json
-${JSON_SCHEMA_EXAMPLE}
-\`\`\`
-
-=== MASTER RESUME ===
-${resume}${skillsBlock}
-
-=== JOB DESCRIPTION ===
-${jobDescription}
-`;
+  return self.PromptBuilders.buildPrompt(resume, jobDescription, skills, tailoringRules);
 }
 
 function buildSkillsRankingPrompt(resume, skills, jobDescription) {
@@ -91,27 +44,7 @@ ${jobDescription}
 }
 
 function buildRelevancePrompt(resume, skills, positions) {
-  const skillsBlock = skills && skills.trim() ? `\n\n=== SKILLS ===\n${skills}` : "";
-  const multiple = positions.length > 1;
-  return `You are helping me quickly triage job posting(s) against my master resume.
-
-I will give you my MASTER RESUME${skills && skills.trim() ? ", a separate SKILLS list," : ""} and a JSON array of ${multiple ? "job postings" : "one job posting"} (each has an "id", a "title", and a "snippet" of its description).
-
-For EACH one, decide whether it's a plausible, worthwhile match for me to tailor and submit my resume to.
-
-Be OPTIMISTIC: default to "relevant": true unless the role is clearly a mismatch (wrong field/discipline entirely, a seniority level far outside my experience, etc). When in doubt or the snippet is thin, lean toward true — the cost of me skipping a decent opportunity is worse than spending a few minutes tailoring a resume for one that turns out mediocre.
-
-Reply with ONLY a single fenced code block containing a valid JSON array, nothing before or after it — one object per input id, in this exact shape:
-\`\`\`json
-[{ "id": "p0", "relevant": true, "reason": "one short sentence why" }]
-\`\`\`
-
-=== MASTER RESUME ===
-${resume}${skillsBlock}
-
-=== ${multiple ? "JOB POSTINGS" : "JOB POSTING"} ===
-${JSON.stringify(positions, null, 2)}
-`;
+  return self.PromptBuilders.buildRelevancePrompt(resume, skills, positions);
 }
 
 function buildOpenQuestionsPrompt(resume, skills, jobDescription, questions) {
@@ -147,7 +80,7 @@ function setResumeStatus() {
   chrome.storage.local.get(["masterResume"], (data) => {
     masterResume = data.masterResume || "";
     if (!masterResume.trim()) {
-      resumeStatusEl.textContent = "No master resume saved yet — click \"Edit master resume\" first.";
+      resumeStatusEl.textContent = "No master resume saved yet — click \"Settings\" first.";
       resumeStatusEl.classList.add("warn");
       generateBtn.disabled = true;
     } else {
@@ -205,14 +138,18 @@ generateBtn.addEventListener("click", async () => {
 
   const prompt = buildPrompt(masterResume, jobDescription, skillsText);
 
-  try {
-    await navigator.clipboard.writeText(prompt);
-  } catch (err) {
-    // Non-essential backup copy; ignore failures.
+  if (!isLocalProvider) {
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch (err) {
+      // Non-essential backup copy; ignore failures.
+    }
   }
 
   generateBtn.disabled = true;
-  genStatusEl.textContent = `Prompt copied. Opening ${providerLabel} — press Ctrl+V then Enter there to send it.`;
+  genStatusEl.textContent = isLocalProvider
+    ? "Generating with the local model..."
+    : `Prompt copied. Opening ${providerLabel} — press Ctrl+V then Enter there to send it.`;
   genStatusEl.classList.remove("warn");
   genStatusEl.classList.add("ok");
 
@@ -222,14 +159,16 @@ generateBtn.addEventListener("click", async () => {
       generateBtn.disabled = false;
       if (chrome.runtime.lastError || !response || !response.ok) {
         const errMsg = (response && response.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message);
-        genStatusEl.textContent = errMsg ? `Failed to open ${providerLabel}: ${errMsg}` : `Failed to open ${providerLabel}.`;
+        genStatusEl.textContent = errMsg ? `Failed to start: ${errMsg}` : "Failed to start.";
         genStatusEl.classList.add("warn");
         return;
       }
-      // This only confirms the AI site's tab opened — the actual generation
-      // (waiting for your paste+send, then the reply) happens after this and
-      // finishes with a notification, not a response to this call.
-      genStatusEl.textContent = `${providerLabel} is open — paste (Ctrl+V) and press Enter there. A notification will confirm when the PDF is ready.`;
+      // This only confirms generation started — the actual work (waiting for
+      // your paste+send and a reply, or the local model's response) happens
+      // after this and finishes with a notification, not a response here.
+      genStatusEl.textContent = response.local
+        ? "Running in the background — a notification will confirm when the PDF is ready."
+        : `${providerLabel} is open — paste (Ctrl+V) and press Enter there. A notification will confirm when the PDF is ready.`;
     }
   );
 });
@@ -252,15 +191,32 @@ listSkillsBtn.addEventListener("click", async () => {
 
   const prompt = buildSkillsRankingPrompt(masterResume, skillsText, jobDescription);
 
+  listSkillsBtn.disabled = true;
+  skillsListStatusEl.classList.remove("warn");
+  skillsListStatusEl.classList.add("ok");
+
+  if (isLocalProvider) {
+    skillsListStatusEl.textContent = "Asking the local model...";
+    chrome.runtime.sendMessage({ type: "LOCAL_TEXT_PROMPT", prompt }, (response) => {
+      listSkillsBtn.disabled = false;
+      if (chrome.runtime.lastError || !response || !response.ok) {
+        const errMsg = (response && response.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message);
+        skillsListStatusEl.textContent = errMsg || "Failed to reach the local model.";
+        skillsListStatusEl.classList.add("warn");
+        return;
+      }
+      skillsListStatusEl.textContent = "Done — see the list below.";
+      alert(response.text);
+    });
+    return;
+  }
+
   try {
     await navigator.clipboard.writeText(prompt);
   } catch (err) {
     // Non-essential backup copy; ignore failures.
   }
 
-  listSkillsBtn.disabled = true;
-  skillsListStatusEl.classList.remove("warn");
-  skillsListStatusEl.classList.add("ok");
   skillsListStatusEl.textContent = `Prompt copied. Opening ${providerLabel} — paste (Ctrl+V) and press Enter there to see your ranked skills.`;
 
   chrome.runtime.sendMessage({ type: "OPEN_AI_TAB" }, (response) => {
@@ -363,14 +319,18 @@ relevanceBtn.addEventListener("click", async () => {
     }
 
     const prompt = buildRelevancePrompt(masterResume, skillsText, extractResponse.positions);
-    try {
-      await navigator.clipboard.writeText(prompt);
-    } catch (err) {
-      // Non-essential backup copy; ignore failures.
+    if (!isLocalProvider) {
+      try {
+        await navigator.clipboard.writeText(prompt);
+      } catch (err) {
+        // Non-essential backup copy; ignore failures.
+      }
     }
 
     relevanceStatusEl.classList.add("ok");
-    relevanceStatusEl.textContent = `Found ${extractResponse.positions.length} position(s). Prompt copied — opening ${providerLabel}, paste (Ctrl+V) and press Enter there.`;
+    relevanceStatusEl.textContent = isLocalProvider
+      ? `Found ${extractResponse.positions.length} position(s). Checking with the local model...`
+      : `Found ${extractResponse.positions.length} position(s). Prompt copied — opening ${providerLabel}, paste (Ctrl+V) and press Enter there.`;
 
     chrome.runtime.sendMessage(
       { type: "CHECK_RELEVANCE", prompt, sourceTabId: tab.id, mode: extractResponse.mode },
@@ -378,11 +338,13 @@ relevanceBtn.addEventListener("click", async () => {
         relevanceBtn.disabled = false;
         if (chrome.runtime.lastError || !response || !response.ok) {
           const errMsg = (response && response.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message);
-          relevanceStatusEl.textContent = errMsg ? `Failed to open ${providerLabel}: ${errMsg}` : `Failed to open ${providerLabel}.`;
+          relevanceStatusEl.textContent = errMsg ? `Failed to start: ${errMsg}` : "Failed to start.";
           relevanceStatusEl.classList.add("warn");
           return;
         }
-        relevanceStatusEl.textContent = `${providerLabel} is open — paste (Ctrl+V) and press Enter there. A notification will confirm when positions are marked.`;
+        relevanceStatusEl.textContent = response.local
+          ? "Running in the background — a notification will confirm when positions are marked."
+          : `${providerLabel} is open — paste (Ctrl+V) and press Enter there. A notification will confirm when positions are marked.`;
       }
     );
   } catch (err) {
@@ -427,24 +389,30 @@ answerQuestionsBtn.addEventListener("click", async () => {
     }
 
     const prompt = buildOpenQuestionsPrompt(masterResume, skillsText, jdEl.value, extractResponse.questions);
-    try {
-      await navigator.clipboard.writeText(prompt);
-    } catch (err) {
-      // Non-essential backup copy; ignore failures.
+    if (!isLocalProvider) {
+      try {
+        await navigator.clipboard.writeText(prompt);
+      } catch (err) {
+        // Non-essential backup copy; ignore failures.
+      }
     }
 
     answerQuestionsStatusEl.classList.add("ok");
-    answerQuestionsStatusEl.textContent = `Found ${extractResponse.questions.length} question(s). Prompt copied — opening ${providerLabel}, paste (Ctrl+V) and press Enter there.`;
+    answerQuestionsStatusEl.textContent = isLocalProvider
+      ? `Found ${extractResponse.questions.length} question(s). Asking the local model...`
+      : `Found ${extractResponse.questions.length} question(s). Prompt copied — opening ${providerLabel}, paste (Ctrl+V) and press Enter there.`;
 
     chrome.runtime.sendMessage({ type: "ANSWER_QUESTIONS", prompt, sourceTabId: tab.id }, (response) => {
       answerQuestionsBtn.disabled = false;
       if (chrome.runtime.lastError || !response || !response.ok) {
         const errMsg = (response && response.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message);
-        answerQuestionsStatusEl.textContent = errMsg ? `Failed to open ${providerLabel}: ${errMsg}` : `Failed to open ${providerLabel}.`;
+        answerQuestionsStatusEl.textContent = errMsg ? `Failed to start: ${errMsg}` : "Failed to start.";
         answerQuestionsStatusEl.classList.add("warn");
         return;
       }
-      answerQuestionsStatusEl.textContent = `${providerLabel} is open — paste (Ctrl+V) and press Enter there. A notification will confirm when the answers are filled in.`;
+      answerQuestionsStatusEl.textContent = response.local
+        ? "Running in the background — a notification will confirm when the answers are filled in."
+        : `${providerLabel} is open — paste (Ctrl+V) and press Enter there. A notification will confirm when the answers are filled in.`;
     });
   } catch (err) {
     answerQuestionsBtn.disabled = false;
@@ -494,6 +462,85 @@ checkReferralBtn.addEventListener("click", async () => {
     referralStatusEl.classList.add("warn");
   }
 });
+
+document.getElementById("openTracker").addEventListener("click", () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL("tracker.html") });
+});
+
+const addToTrackerBtn = document.getElementById("addToTracker");
+const addToTrackerStatusEl = document.getElementById("addToTrackerStatus");
+
+function renderTrackerLink(id, label) {
+  addToTrackerStatusEl.textContent = "";
+  const span = document.createElement("span");
+  span.textContent = label + " ";
+  const link = document.createElement("a");
+  link.href = "#";
+  link.textContent = "View in Tracker";
+  link.addEventListener("click", (e) => {
+    e.preventDefault();
+    chrome.tabs.create({ url: chrome.runtime.getURL("tracker.html") + "#app=" + encodeURIComponent(id) });
+  });
+  addToTrackerStatusEl.appendChild(span);
+  addToTrackerStatusEl.appendChild(link);
+  return link;
+}
+
+addToTrackerBtn.addEventListener("click", async () => {
+  addToTrackerBtn.disabled = true;
+  addToTrackerStatusEl.classList.remove("warn", "ok");
+  addToTrackerStatusEl.textContent = "Reading this page...";
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.id) throw new Error("No active tab found.");
+
+    const snapshot = await new Promise((resolve) => {
+      chrome.tabs.sendMessage(tab.id, { type: "EXTRACT_APPLICATION_SNAPSHOT" }, (r) => {
+        if (chrome.runtime.lastError) resolve({ ok: false, error: chrome.runtime.lastError.message });
+        else resolve(r);
+      });
+    });
+
+    if (!snapshot || !snapshot.ok) {
+      throw new Error((snapshot && snapshot.error) || "Couldn't read this page (unsupported page).");
+    }
+
+    const response = await new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type: "ADD_APPLICATION", ...snapshot }, resolve);
+    });
+
+    addToTrackerBtn.disabled = false;
+    if (!response || !response.ok) {
+      throw new Error((response && response.error) || "Couldn't add this application.");
+    }
+
+    addToTrackerStatusEl.classList.add("ok");
+    if (response.existing) {
+      renderTrackerLink(response.id, "Already tracked -");
+      const updateLink = document.createElement("a");
+      updateLink.href = "#";
+      updateLink.textContent = " Update with this page's info";
+      updateLink.style.marginLeft = "6px";
+      updateLink.addEventListener("click", async (e) => {
+        e.preventDefault();
+        const updateResponse = await new Promise((resolve) => {
+          chrome.runtime.sendMessage({ type: "ADD_APPLICATION", ...snapshot, forceUpdate: true }, resolve);
+        });
+        if (updateResponse && updateResponse.ok) renderTrackerLink(updateResponse.id, "Updated.");
+      });
+      addToTrackerStatusEl.appendChild(updateLink);
+    } else {
+      renderTrackerLink(response.id, "Added to Application Tracker.");
+    }
+  } catch (err) {
+    addToTrackerBtn.disabled = false;
+    addToTrackerStatusEl.textContent = String((err && err.message) || err);
+    addToTrackerStatusEl.classList.add("warn");
+  }
+});
+
+self.ThemeToggle.init(document.getElementById("themeToggle"));
 
 setResumeStatus();
 extractFromActiveTab();

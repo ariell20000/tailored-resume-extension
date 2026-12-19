@@ -2,6 +2,7 @@ const textarea = document.getElementById("resume");
 const status = document.getElementById("status");
 const charcount = document.getElementById("charcount");
 const saveBtn = document.getElementById("save");
+const loadSampleBtn = document.getElementById("loadSampleResume");
 
 function updateCharCount() {
   charcount.textContent = `${textarea.value.length.toLocaleString()} characters`;
@@ -14,6 +15,24 @@ chrome.storage.local.get(["masterResume"], (data) => {
 
 textarea.addEventListener("input", updateCharCount);
 
+if (loadSampleBtn) {
+  loadSampleBtn.addEventListener("click", async () => {
+    if (textarea.value.trim() && !confirm("Replace the current text in the editor with the sample resume?")) {
+      return;
+    }
+    try {
+      const res = await fetch(chrome.runtime.getURL("sample-master-resume.txt"));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      textarea.value = await res.text();
+      updateCharCount();
+      status.textContent = "Sample resume loaded — click Save (or Preview sample PDF below) to try it.";
+      setTimeout(() => (status.textContent = ""), 4500);
+    } catch (err) {
+      status.textContent = `Could not load sample resume: ${err.message}`;
+    }
+  });
+}
+
 saveBtn.addEventListener("click", () => {
   chrome.storage.local.set({ masterResume: textarea.value }, () => {
     status.textContent = "Saved.";
@@ -23,8 +42,10 @@ saveBtn.addEventListener("click", () => {
     chrome.runtime.sendMessage({ type: "SAVE_MASTER_RESUME", text: textarea.value }, (response) => {
       if (response && response.ok) {
         status.textContent = response.committed ? "Saved (history updated)." : "Saved.";
-      } else if (response && response.error) {
+      } else if (response && response.error && !/not found|forbidden/i.test(response.error)) {
         status.textContent = `Saved (history sync failed: ${response.error})`;
+      } else {
+        status.textContent = "Saved.";
       }
       setTimeout(() => (status.textContent = ""), 3000);
     });
@@ -161,29 +182,63 @@ const referralsStatusEl = document.getElementById("referralsStatus");
 
 let referrals = [];
 
+// Re-derives companyEn from the (possibly just-edited) company field, same
+// Hebrew-detection logic used when adding a referral.
+function retranslateReferral(ref) {
+  if (self.containsHebrew(ref.company)) {
+    const translated = self.translateHebrewCompanyName(ref.company, companyTranslations);
+    if (translated) ref.companyEn = translated;
+    else delete ref.companyEn;
+  } else {
+    delete ref.companyEn;
+  }
+}
+
 function renderReferralList() {
   referralListEl.innerHTML = "";
   referrals.forEach((ref, i) => {
     const li = document.createElement("li");
+    li.className = "referral-row";
 
-    const companySpan = document.createElement("span");
-    companySpan.className = "company";
-    companySpan.textContent = ref.companyEn && ref.companyEn !== ref.company
-      ? `${ref.company} (${ref.companyEn})`
-      : ref.company;
-    li.appendChild(companySpan);
+    const companyInput = document.createElement("input");
+    companyInput.type = "text";
+    companyInput.className = "company";
+    companyInput.value = ref.company;
+    companyInput.title = "Company name";
+    companyInput.addEventListener("input", () => {
+      ref.company = companyInput.value.trim();
+      retranslateReferral(ref);
+      translatedHint.textContent = ref.companyEn && ref.companyEn !== ref.company ? `→ ${ref.companyEn}` : "";
+    });
+    li.appendChild(companyInput);
 
-    const nameSpan = document.createElement("span");
-    nameSpan.className = "name";
-    nameSpan.textContent = ref.name;
-    li.appendChild(nameSpan);
+    const translatedHint = document.createElement("span");
+    translatedHint.className = "translated-hint";
+    translatedHint.textContent = ref.companyEn && ref.companyEn !== ref.company ? `→ ${ref.companyEn}` : "";
+    li.appendChild(translatedHint);
 
-    if (ref.phone) {
-      const phoneSpan = document.createElement("span");
-      phoneSpan.className = "phone";
-      phoneSpan.textContent = ref.phone;
-      li.appendChild(phoneSpan);
-    }
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "name";
+    nameInput.value = ref.name;
+    nameInput.title = "Referrer's name";
+    nameInput.addEventListener("input", () => {
+      ref.name = nameInput.value.trim();
+    });
+    li.appendChild(nameInput);
+
+    const phoneInput = document.createElement("input");
+    phoneInput.type = "text";
+    phoneInput.className = "phone";
+    phoneInput.value = ref.phone || "";
+    phoneInput.title = "Phone (optional)";
+    phoneInput.placeholder = "Phone";
+    phoneInput.addEventListener("input", () => {
+      const v = phoneInput.value.trim();
+      if (v) ref.phone = v;
+      else delete ref.phone;
+    });
+    li.appendChild(phoneInput);
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
@@ -351,17 +406,42 @@ document.getElementById("resetAutofillRules").addEventListener("click", () => {
 // ---- AI provider ----
 
 const providerStatusEl = document.getElementById("providerStatus");
+const localModelFieldsEl = document.getElementById("localModelFields");
+const localModelUrlEl = document.getElementById("localModelUrl");
+const localModelNameEl = document.getElementById("localModelName");
 
-chrome.storage.local.get(["aiProvider"], (data) => {
+function updateLocalFieldsVisibility() {
+  const selected = document.querySelector('input[name="aiProvider"]:checked');
+  localModelFieldsEl.classList.toggle("hidden", !selected || selected.value !== "local");
+}
+
+document.querySelectorAll('input[name="aiProvider"]').forEach((input) => {
+  input.addEventListener("change", updateLocalFieldsVisibility);
+});
+
+chrome.storage.local.get(["aiProvider", "localModelUrl", "localModelName"], (data) => {
+  // Claude is the default for anyone who hasn't picked a provider yet - the
+  // most tested of the chat-site options, and reliable regardless of local
+  // hardware. Local model (Ollama) is still available for anyone who wants
+  // it, just not pushed as the default - a small enough model to run on
+  // modest hardware isn't reliable at the resume-generation prompt's length
+  // and strictness (confirmed: it ignores the "JSON only" instruction
+  // entirely at that prompt size), and a model big enough to do better is a
+  // multi-gigabyte download not everyone wants or can run.
   const current = data.aiProvider || "claude";
   const match = document.querySelector(`input[name="aiProvider"][value="${current}"]`);
   if (match) match.checked = true;
+  localModelUrlEl.value = data.localModelUrl || "";
+  localModelNameEl.value = data.localModelName || "";
+  updateLocalFieldsVisibility();
 });
 
 document.getElementById("saveProvider").addEventListener("click", () => {
   const selected = document.querySelector('input[name="aiProvider"]:checked');
   const aiProvider = selected ? selected.value : "claude";
-  chrome.storage.local.set({ aiProvider }, () => {
+  const localModelUrl = localModelUrlEl.value.trim();
+  const localModelName = localModelNameEl.value.trim();
+  chrome.storage.local.set({ aiProvider, localModelUrl, localModelName }, () => {
     providerStatusEl.textContent = "Saved.";
     setTimeout(() => (providerStatusEl.textContent = ""), 2000);
   });
@@ -575,3 +655,30 @@ document.getElementById("previewFormat").addEventListener("click", () => {
   const url = URL.createObjectURL(blob);
   window.open(url, "_blank");
 });
+
+// ---- Sidebar nav scroll-spy ----
+// Highlights whichever settings section is currently in view as the user
+// scrolls, so the sidebar always reflects where they are on this long page.
+(() => {
+  const navLinks = Array.from(document.querySelectorAll(".settings-nav a"));
+  const sections = navLinks
+    .map((link) => document.querySelector(link.getAttribute("href")))
+    .filter(Boolean);
+  if (!sections.length) return;
+
+  const setActive = (id) => {
+    navLinks.forEach((link) => link.classList.toggle("active", link.getAttribute("href") === `#${id}`));
+  };
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+      if (visible.length) setActive(visible[0].target.id);
+    },
+    { rootMargin: "-10% 0px -70% 0px", threshold: [0, 0.25, 0.5, 1] }
+  );
+  sections.forEach((s) => observer.observe(s));
+  setActive(sections[0].id);
+})();
+
+self.ThemeToggle.init(document.getElementById("themeToggle"));

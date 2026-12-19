@@ -1,0 +1,127 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Application Tracker</title>
+<link rel="stylesheet" href="tracker.css" />
+<script src="theme.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Application Tracker</h1>
+    <div class="header-actions">
+      <button id="themeToggle" class="secondary">🌙 Dark</button>
+      <button id="importApplications" class="secondary">Import</button>
+      <input type="file" id="importFileInput" accept="application/json" hidden />
+      <button id="newApplication" class="primary">New application</button>
+    </div>
+  </header>
+  <div id="importStatus" class="hint" style="margin-bottom:8px;"></div>
+
+  <nav class="views">
+    <button class="view-tab active" data-view="board">Board</button>
+    <button class="view-tab" data-view="upcoming">Upcoming</button>
+    <button class="view-tab" data-view="files">Files</button>
+    <div class="search-bar">
+      <input type="search" id="searchInput" placeholder="Search company, position, or location..." />
+      <button type="button" id="clearSearch" class="link" hidden>Clear</button>
+    </div>
+  </nav>
+
+  <div id="statsStrip" class="stats-strip"></div>
+  <div id="quotaWarning" class="quota-warning" hidden></div>
+
+  <main>
+    <section id="boardView" class="view"></section>
+    <section id="upcomingView" class="view" hidden></section>
+    <section id="filesView" class="view" hidden></section>
+  </main>
+
+  <dialog id="detailDialog">
+    <form method="dialog" id="detailForm">
+      <div class="dialog-head">
+        <h2 id="dialogTitle">Application</h2>
+        <button type="button" id="closeDialog" class="link">Close</button>
+      </div>
+
+      <div class="dialog-body">
+        <div class="field-grid">
+          <label>Company <input type="text" id="fCompany" required /></label>
+          <label>Position <input type="text" id="fPosition" required /></label>
+          <label>Location <input type="text" id="fLocation" /></label>
+          <label>Salary range <input type="text" id="fSalary" /></label>
+          <label>Job link <input type="url" id="fJobUrl" /></label>
+          <label>Job code <input type="text" id="fJobCode" /></label>
+          <label>Priority
+            <select id="fPriority">
+              <option value="low">Low</option>
+              <option value="normal" selected>Normal</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label class="checkbox-label"><input type="checkbox" id="fReferral" /> I have a referral</label>
+        </div>
+
+        <div class="field-grid">
+          <label>Status
+            <select id="fStatus"></select>
+          </label>
+          <label>Submitted <input type="date" id="fDateSubmitted" /></label>
+          <label>Interview <input type="date" id="fDateInterview" /></label>
+          <label>Follow-up <input type="date" id="fDateFollowUp" /></label>
+          <label>Response deadline <input type="date" id="fDateDeadline" /></label>
+        </div>
+
+        <label class="block-label">Job description
+          <textarea id="fJobDescription" rows="4"></textarea>
+        </label>
+
+        <label class="block-label">Notes
+          <textarea id="fNotes" rows="3"></textarea>
+        </label>
+
+        <div class="detail-section">
+          <div class="section-head">
+            <h3>Stage history</h3>
+          </div>
+          <ul id="stageHistoryList" class="stage-history"></ul>
+        </div>
+
+        <div class="detail-section">
+          <div class="section-head">
+            <h3>CV</h3>
+            <button type="button" id="refreshCvLink" class="link">Refresh</button>
+          </div>
+          <div id="cvStatus" class="hint"></div>
+          <label class="block-label" id="cvManualLinkWrap" hidden>Link a different file
+            <select id="cvManualLink"></select>
+          </label>
+        </div>
+
+        <div class="detail-section">
+          <div class="section-head">
+            <h3>AI prep</h3>
+          </div>
+          <div class="ai-actions">
+            <button type="button" id="researchCompanyBtn" class="secondary">Research this company</button>
+            <button type="button" id="prepInterviewBtn" class="secondary">Prep for interview</button>
+          </div>
+          <div id="aiStatus" class="hint"></div>
+          <div id="companyResearchResult" class="ai-result"></div>
+          <div id="interviewPrepResult" class="ai-result"></div>
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" id="deleteApplication" class="link warn-link">Delete</button>
+        <div class="spacer"></div>
+        <button type="button" id="cancelDialog" class="secondary">Cancel</button>
+        <button type="button" id="saveApplication" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="application-tracker.js"></script>
+  <script src="tracker.js"></script>
+</body>
+</html>

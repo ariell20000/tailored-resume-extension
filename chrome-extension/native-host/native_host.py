@@ -144,7 +144,8 @@ def action_save_pdf(msg):
         "generatedAt": now.isoformat(timespec="seconds"),
         "company": msg.get("company") or "Unknown Company",
         "position": msg.get("position") or "Unknown Position",
-        "file": f"{subfolder}/{CV_FILENAME}"
+        "file": f"{subfolder}/{CV_FILENAME}",
+        "applicationId": msg.get("applicationId")
     })
     with open(index_path, "w", encoding="utf-8") as f:
         json.dump(entries, f, ensure_ascii=False, indent=2)
@@ -152,6 +153,22 @@ def action_save_pdf(msg):
     git_commit(BASE_DIR, f"Update resume for {company} - {position} ({date_str})")
 
     return {"ok": True, "path": target_path}
+
+
+def action_list_index(msg):
+    """Reads back the flat index.json of every PDF ever saved, for the
+    Application Tracker's CV-linkage matching. Never errors just because
+    nothing has been saved yet - an empty/missing index is a normal state,
+    not a failure."""
+    index_path = os.path.join(BASE_DIR, "index.json")
+    entries = []
+    if os.path.exists(index_path):
+        try:
+            with open(index_path, "r", encoding="utf-8") as f:
+                entries = json.load(f)
+        except Exception:
+            entries = []
+    return {"ok": True, "entries": entries, "baseDir": BASE_DIR}
 
 
 def action_save_master_resume(msg):
@@ -171,6 +188,8 @@ def main():
         action = msg.get("action", "save_pdf")
         if action == "save_master_resume":
             result = action_save_master_resume(msg)
+        elif action == "list_index":
+            result = action_list_index(msg)
         else:
             result = action_save_pdf(msg)
         send_message(result)

@@ -1,10 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "Tailored Resume via Claude",
-  "version": "1.0.0",
-  "description": "Extracts the job description from the current tab, asks Claude to tailor your master resume to it, and saves a one-page PDF into a per-company folder in your CVs directory.",
+  "name": "Tailored Resume Builder",
+  "version": "2.0.0",
+  "description": "Tailors your resume to the job on the current tab (via a local AI model or your Claude/ChatGPT/Gemini account) and saves a one-page PDF, with a full application tracker, auto-fill, relevance checks, and keyboard shortcuts.",
   "permissions": ["storage", "activeTab", "scripting", "tabs", "downloads", "notifications", "nativeMessaging"],
-  "host_permissions": ["https://claude.ai/*", "https://chatgpt.com/*", "https://gemini.google.com/*"],
+  "host_permissions": [
+    "https://claude.ai/*",
+    "https://chatgpt.com/*",
+    "https://gemini.google.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -17,10 +23,28 @@
   "background": {
     "service_worker": "background.js"
   },
+  "commands": {
+    "generate-resume": {
+      "suggested_key": { "default": "Ctrl+Shift+1", "mac": "Command+Shift+1" },
+      "description": "Generate tailored resume PDF for this page"
+    },
+    "add-to-tracker": {
+      "suggested_key": { "default": "Ctrl+Shift+2", "mac": "Command+Shift+2" },
+      "description": "Add this page to the Application Tracker"
+    },
+    "autofill-application": {
+      "suggested_key": { "default": "Ctrl+Shift+3", "mac": "Command+Shift+3" },
+      "description": "Auto-fill this application form"
+    },
+    "check-relevance": {
+      "suggested_key": { "default": "Ctrl+Shift+4", "mac": "Command+Shift+4" },
+      "description": "Check relevance of this posting to my resume"
+    }
+  },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["resume-parser.js", "autofill-rules.js", "company-translations.js", "content-script.js"],
+      "js": ["resume-parser.js", "autofill-rules.js", "company-translations.js", "application-tracker.js", "content-script.js"],
       "run_at": "document_idle"
     }
   ],

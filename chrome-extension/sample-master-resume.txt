@@ -1,0 +1,40 @@
+Alex Morgan
++1-555-014-8920 | alex.morgan@example.com | https://linkedin.com/in/alex-morgan-demo | https://github.com/alex-morgan-demo
+Languages: English (Native), Spanish (Intermediate)
+
+EDUCATION
+B.Sc. in Management & Information Systems • State University • 2020 - 2024
+GPA: 3.8 / 4.0
+• Relevant Coursework: Product Management, Data Analytics, Database Systems, UX Research, Financial Modeling.
+
+SKILLS
+Product & Strategy: Roadmapping, User Research, A/B Testing, PRD Writing, Stakeholder Alignment, Agile / Scrum
+Data & Technical: SQL, Excel (Pivot Tables, XLOOKUP), Python (Pandas), Tableau, Looker, Google Analytics, Jira, Figma
+
+WORK EXPERIENCE
+Northstar Cloud - New York, NY • 2024 - Present
+Associate Product Manager
+• Led onboarding redesign across 3 self-serve signup flows, increasing 7-day activation from 41% to 58% within two quarters.
+• Partnered with engineering, design, and customer success to prioritize 18 backlog initiatives using impact-vs-effort scoring.
+• Built weekly retention and funnel dashboards in Looker & SQL, cutting manual reporting time for leadership by 6 hours/week.
+• Conducted 30+ structured user interviews to identify drop-off friction and validated prototypes in Figma prior to release.
+
+Brightline Retail - New York, NY • 2023 - 2024
+Business & Operations Analyst Intern
+• Automated weekly inventory and margin reports in Excel & Python, eliminating recurring manual data entry errors.
+• Analyzed promotional campaign performance across 12 regional markets, recommending budget shifts that lifted ROI by 14%.
+• Created standardized KPI documentation and trained 9 operations coordinators on self-serve dashboard usage.
+
+PROJECTS
+Job Search Copilot — Workflow Automation • 2024 - Present
+• Designed an end-to-end job application tracker and resume-tailoring workflow used by 40+ peers during campus recruiting.
+• Reduced average application prep time per role from 45 minutes to under 10 minutes while improving interview callback rates.
+
+Campus Sustainability Dashboard — Capstone Project • 2023 - 2024
+• Built a public-facing energy and waste tracking dashboard from 120K+ campus sensor rows using SQL and Tableau.
+• Presented findings to university facilities leadership, securing approval for 3 targeted conservation pilots.
+
+VOLUNTEERING & LEADERSHIP
+Product Club — Workshop Lead • 2022 - 2024
+• Organized hands-on resume review and product-case prep sessions for 150+ students across business and engineering majors.
+• Mentored 12 first-year students on portfolio work, networking outreach, and interview preparation.

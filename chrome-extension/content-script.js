@@ -16,6 +16,17 @@ function firstNonEmpty(selectors) {
 }
 
 function extractLinkedIn() {
+  // LinkedIn's job-page CSS classes are hashed/build-generated (meaningless,
+  // regenerated on every deploy) - the selectors below are legacy and
+  // unreliable as a result. [id^="JobDetails_AboutTheJob_"] (the job's
+  // numeric id is appended, but the prefix is stable) is a durable anchor
+  // confirmed against a live posting; tried first.
+  // The container's own text already includes the full description (verified
+  // live: clicking the inline "… more" toggle button changes nothing but its
+  // own label disappearing) - that trailing button label just needs
+  // stripping, not a click/expand step.
+  const byId = textOf('[id^="JobDetails_AboutTheJob_"]').replace(/\s*…\s*more\s*$/i, "").trim();
+  if (byId && byId.length > 100) return byId;
   return firstNonEmpty([
     ".jobs-description__content",
     ".jobs-box__html-content",
@@ -53,26 +64,59 @@ function extractGeneric() {
   return document.body.innerText.trim();
 }
 
+// Strips HTML markup from a JSON-LD JobPosting's "description" field (an
+// HTML string per the schema.org spec) down to plain text. Uses DOMParser
+// rather than assigning to a live element's innerHTML - parsed documents
+// from DOMParser are inert (no script execution, no resource loading), so
+// this is safe even though the HTML's ultimate source is page content this
+// extension doesn't otherwise trust.
+function htmlToText(html) {
+  try {
+    const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+    return (doc.body && doc.body.textContent) || "";
+  } catch (e) {
+    return String(html || "").replace(/<[^>]+>/g, " ");
+  }
+}
+
 function extractJobDescription() {
   const host = location.hostname;
   let text = "";
   let source = "generic";
 
-  if (host.includes("linkedin.com")) {
-    text = extractLinkedIn();
-    source = "linkedin";
-  } else if (host.includes("indeed.com")) {
-    text = extractIndeed();
-    source = "indeed";
-  } else if (host.includes("glassdoor.com")) {
-    text = extractGlassdoor();
-    source = "glassdoor";
-  } else if (host.includes("greenhouse.io")) {
-    text = extractGreenhouse();
-    source = "greenhouse";
-  } else if (host.includes("lever.co")) {
-    text = extractLever();
-    source = "lever";
+  // JSON-LD JobPosting data, when a site publishes it, is the structured,
+  // authoritative source the CSS-selector scraping below only approximates -
+  // and unlike those selectors, it isn't vulnerable to a job board silently
+  // repurposing a class name for something else (e.g. a promo widget ending
+  // up matched instead of the real description). Tried first, with a basic
+  // length sanity check so a thin teaser description doesn't win over a
+  // perfectly good selector match.
+  const posting = readJobPostingJsonLd();
+  if (posting && posting.description) {
+    const jsonText = htmlToText(posting.description).trim();
+    if (jsonText.length > 100) {
+      text = jsonText;
+      source = "jsonld";
+    }
+  }
+
+  if (!text) {
+    if (host.includes("linkedin.com")) {
+      text = extractLinkedIn();
+      source = "linkedin";
+    } else if (host.includes("indeed.com")) {
+      text = extractIndeed();
+      source = "indeed";
+    } else if (host.includes("glassdoor.com")) {
+      text = extractGlassdoor();
+      source = "glassdoor";
+    } else if (host.includes("greenhouse.io")) {
+      text = extractGreenhouse();
+      source = "greenhouse";
+    } else if (host.includes("lever.co")) {
+      text = extractLever();
+      source = "lever";
+    }
   }
 
   if (!text) {
@@ -179,7 +223,8 @@ function splitName(fullName) {
 function parseEducationEntry(entry) {
   const metaParts = (entry.meta || "").split(" • ").map((s) => s.trim()).filter(Boolean);
   const dateMatch = (entry.meta || "").match(self.ResumeParser.DATE_RANGE_RE);
-  const gpaMatch = (entry.meta || "").match(/\bgpa[:\s]*\d(\.\d{1,2})?(\s*\/\s*\d(\.\d)?)?\b/i);
+  const gpaRe = /\bgpa[:\s]*\d(\.\d{1,2})?(\s*\/\s*\d(\.\d)?)?\b/i;
+  const gpaMatch = (entry.meta || "").match(gpaRe) || (entry.subtitle || "").match(gpaRe);
   const dates = dateMatch ? dateMatch[0] : "";
   const gpa = gpaMatch ? gpaMatch[0].replace(/gpa[:\s]*/i, "").trim() : "";
   const school = metaParts.find((p) => p !== dates && !(gpa && p.includes(gpa))) || metaParts[0] || "";
@@ -328,11 +373,11 @@ function matchField(field, profile, counters, rules) {
 
 function degreeLevel(text) {
   const t = (text || "").toLowerCase();
-  if (/\bph\.?d\b|doctor/.test(t)) return "phd";
-  if (/\bmaster|m\.?sc\.?|m\.?a\.?|m\.?eng\.?|mba\b/.test(t)) return "master";
-  if (/\bbachelor|b\.?sc\.?|b\.?a\.?|b\.?eng\.?/.test(t)) return "bachelor";
-  if (/\bassociate/.test(t)) return "associate";
-  if (/\bhigh school|diploma/.test(t)) return "highschool";
+  if (/\b(?:ph\.?d|doctor)/.test(t)) return "phd";
+  if (/\b(?:master|m\.?sc|m\.?a|m\.?eng|mba)\b/.test(t)) return "master";
+  if (/\b(?:bachelor|b\.?sc|b\.?a|b\.?eng)\b/.test(t)) return "bachelor";
+  if (/\bassociate\b/.test(t)) return "associate";
+  if (/\b(?:high school|diploma)\b/.test(t)) return "highschool";
   return null;
 }
 
@@ -801,9 +846,170 @@ function textOfFirst(selectors) {
   return "";
 }
 
-function extractCompanyName() {
+// Most job boards (LinkedIn, Indeed, Greenhouse, Lever, Glassdoor...) embed a
+// schema.org JobPosting as JSON-LD for SEO - a structured, stable contract
+// that doesn't churn the way CSS class names do. Preferred over selector
+// scraping wherever it's present; selectors below are the fallback for sites
+// that don't publish it.
+function readJobPostingJsonLd() {
+  const matches = [];
+  try {
+    const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+    for (const script of scripts) {
+      let data;
+      try {
+        data = JSON.parse(script.textContent);
+      } catch (e) {
+        continue;
+      }
+      const candidates = Array.isArray(data) ? data : Array.isArray(data["@graph"]) ? data["@graph"] : [data];
+      for (const d of candidates) {
+        const type = d && d["@type"];
+        if (type === "JobPosting" || (Array.isArray(type) && type.includes("JobPosting"))) matches.push(d);
+      }
+    }
+  } catch (e) {
+    // Fall through to selector-based scraping.
+  }
+  if (!matches.length) return null;
+  if (matches.length === 1) return matches[0];
+  // Some sites (LinkedIn included) emit more than one JobPosting block on the
+  // same page, and not always with the same fields populated - merge them,
+  // taking whichever block has a given field first, rather than betting
+  // everything on just the first block found.
+  const merged = {};
+  for (const m of matches) {
+    for (const key of Object.keys(m || {})) {
+      if (merged[key] === undefined || merged[key] === null || merged[key] === "") merged[key] = m[key];
+    }
+  }
+  return merged;
+}
+
+function jsonLdCompanyName(posting) {
+  const org = posting && posting.hiringOrganization;
+  if (!org) return "";
+  if (typeof org === "string") return org.trim();
+  return (org.name || "").trim();
+}
+
+function jsonLdLocation(posting) {
+  if (!posting) return "";
+  let loc = posting.jobLocation;
+  if (Array.isArray(loc)) loc = loc[0];
+  if (typeof loc === "string" && loc.trim()) return loc.trim();
+
+  const addr = loc && loc.address;
+  if (addr) {
+    if (typeof addr === "string" && addr.trim()) return addr.trim();
+    const parts = [addr.addressLocality, addr.addressRegion, addr.addressCountry].filter(Boolean);
+    if (parts.length) return parts.join(", ");
+  }
+
+  if (posting.jobLocationType === "TELECOMMUTE") return "Remote";
+
+  // Some postings (remote roles especially) only carry
+  // applicantLocationRequirements rather than a concrete jobLocation address.
+  let req = posting.applicantLocationRequirements;
+  if (Array.isArray(req)) req = req[0];
+  const reqName = req && (typeof req === "string" ? req : req.name);
+  if (reqName) return `Remote (${reqName})`;
+
+  return "";
+}
+
+function jsonLdTitle(posting) {
+  return posting && posting.title ? String(posting.title).trim() : "";
+}
+
+// LinkedIn job tabs are reliably titled "<Position> | <Company>" (optionally
+// followed by "| LinkedIn") - a fallback for when neither JSON-LD nor the
+// CSS-selector guesses below find anything.
+function extractLinkedInCompanyFromTitle() {
+  const parts = document.title.split("|").map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return "";
+  let last = parts[parts.length - 1];
+  if (/^linkedin$/i.test(last) && parts.length >= 3) last = parts[parts.length - 2];
+  return /^linkedin$/i.test(last) ? "" : last;
+}
+
+function titleCaseSlug(slug) {
+  return (slug || "")
+    .replace(/[-_]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+// Hosted-ATS platforms a company's own "apply on our site" career page is
+// very often actually running, even under the company's own domain/subdomain
+// (e.g. "jobs.acme.com" proxying Workday, or "acme.wd5.myworkdayjobs.com").
+// Used both to recognize these platforms for selector/path-based extraction
+// below, and to know which hostname labels ("wd5", "boards", ...) are
+// platform plumbing rather than part of the company's own name.
+const KNOWN_ATS_HOST_SUFFIXES = [
+  "myworkdayjobs.com",
+  "greenhouse.io",
+  "lever.co",
+  "icims.com",
+  "smartrecruiters.com",
+  "workable.com",
+  "bamboohr.com",
+  "successfactors.com",
+  "taleo.net",
+  "ashbyhq.com",
+  "jobvite.com",
+  "breezy.hr",
+  "recruitee.com",
+  "personio.com"
+];
+
+// Job-board aggregators whose own hostname is never the hiring company's name
+// (unlike "acmecorp.com" or "acmecorp.wd5.myworkdayjobs.com", where the
+// company name IS derivable from the host) - skipped by the hostname-guess
+// fallback below.
+const AGGREGATOR_HOSTS = ["linkedin.com", "indeed.com", "glassdoor.com"];
+
+// Greenhouse/Lever encode the hiring company as the first path segment
+// (boards.greenhouse.io/<company>/jobs/123, jobs.lever.co/<company>/<id>) -
+// a reliable fallback when their DOM selectors (the first thing to break
+// whenever either product reshuffles its markup) come up empty.
+function companySlugFromPath() {
   const host = location.hostname;
-  let name = "";
+  if (!host.includes("greenhouse.io") && !host.includes("lever.co")) return "";
+  const segment = location.pathname.split("/").filter(Boolean)[0];
+  return segment ? titleCaseSlug(decodeURIComponent(segment)) : "";
+}
+
+// Last-resort guess so the company field is never silently left blank on a
+// career page this extension has no specific knowledge of: derives a
+// readable name from the hostname itself, stripping generic subdomains
+// ("www", "jobs", "careers"...) and known ATS platform domains/subdomain
+// plumbing (Workday's "wd1"/"wd5"/etc segment in particular).
+function companyNameFromHostname() {
+  const host = location.hostname;
+  if (AGGREGATOR_HOSTS.some((h) => host.includes(h))) return "";
+
+  const atsSuffix = KNOWN_ATS_HOST_SUFFIXES.find((s) => host.endsWith(s));
+  if (atsSuffix) {
+    if (atsSuffix === "greenhouse.io" || atsSuffix === "lever.co") return ""; // path-based, handled separately
+    const prefix = host.slice(0, host.length - atsSuffix.length).replace(/\.$/, "");
+    const labels = prefix.split(".").filter((l) => l && !/^wd\d+$/i.test(l));
+    const slug = labels[0] || "";
+    return slug ? titleCaseSlug(slug) : "";
+  }
+
+  const labels = host.replace(/^(www|jobs|careers|career|apply|join|hiring|recruiting|boards)\./i, "").split(".");
+  return labels[0] ? titleCaseSlug(labels[0]) : "";
+}
+
+function extractCompanyName() {
+  let name = jsonLdCompanyName(readJobPostingJsonLd());
+  if (name) return name.replace(/\s+/g, " ").trim();
+
+  const host = location.hostname;
   if (host.includes("linkedin.com")) {
     name = textOfFirst([
       ".job-details-jobs-unified-top-card__company-name a",
@@ -813,6 +1019,14 @@ function extractCompanyName() {
       ".topcard__org-name-link",
       ".topcard__flavor a"
     ]);
+    // LinkedIn's job-page CSS classes are hashed/build-generated and churn
+    // on every deploy (confirmed live: all of the above came up empty) - the
+    // page's very first link to a /company/ profile is a durable anchor
+    // instead, since every other such link (similar jobs, people also
+    // viewed...) appears much further down the page than the job's own
+    // top card.
+    if (!name) name = (document.querySelector("a[href*='/company/']") || {}).textContent || "";
+    if (!name) name = extractLinkedInCompanyFromTitle();
   } else if (host.includes("indeed.com")) {
     name = textOfFirst([
       "[data-testid='inlineHeader-companyName']",
@@ -822,12 +1036,82 @@ function extractCompanyName() {
   } else if (host.includes("glassdoor.com")) {
     name = textOfFirst(["[data-test='employer-name']", ".EmployerProfile_employerNameHeading__bXBYr"]);
   } else if (host.includes("greenhouse.io")) {
-    name = textOfFirst([".company-name", "#header .company-name"]);
+    name = textOfFirst([".company-name", "#header .company-name"]) || companySlugFromPath();
   } else if (host.includes("lever.co")) {
-    name = textOfFirst([".main-header-logo img"]);
+    name = textOfFirst([".main-header-logo img"]) || companySlugFromPath();
   }
-  if (!name) name = textOfFirst(["meta[property='og:site_name']"]);
+
+  if (!name) name = textOfFirst(["meta[property='og:site_name']", "meta[name='application-name']"]);
+  if (!name) name = companyNameFromHostname();
   return name.replace(/\s+/g, " ").trim();
+}
+
+// LinkedIn reliably shows "<location> · [Reposted/Posted] <N> days ago · N
+// applicants" right under the job title - a stable UI convention even though
+// the surrounding CSS classes (which the selectors below used to rely on)
+// are hashed and regenerated on every deploy. The optional word(s) before
+// the relative date ("Reposted", seen on reposted listings) are matched
+// loosely rather than assumed away. The location text is often split across
+// several inline spans, so this walks every element (not just leaves) and
+// keeps the smallest/innermost match - the wrapping element closest to just
+// that line, not some much larger ancestor that happens to contain it too.
+function extractLinkedInLocationFromTopCard() {
+  // Searching the whole page for the "<location> · ... ago" pattern was the
+  // bug, not just the regex: LinkedIn job pages routinely have a whole rail
+  // of OTHER job cards further down ("Promoted · Posted 2 weeks ago" on
+  // sponsored listings, confirmed live) that match the exact same shape, and
+  // a "smallest match wins" heuristic doesn't reliably pick the real one
+  // over those. Scoping to the current job's own header - the ancestor of
+  // its company-profile link, bounded to a sane text length so it's just
+  // that header block, not the whole page - avoids the ambiguity entirely,
+  // and matching whole lines (not a hardcoded day/week/month/hour list)
+  // handles "N minutes ago" and any other relative-time wording LinkedIn
+  // uses without needing to enumerate every unit.
+  const companyLink = document.querySelector("a[href*='/company/']");
+  if (!companyLink) return "";
+  let container = companyLink;
+  for (let i = 0; i < 10 && container; i++) {
+    const len = (container.innerText || "").length;
+    if (len > 60 && len < 1000) break;
+    container = container.parentElement;
+  }
+  if (!container) return "";
+  const lines = container.innerText.split("\n").map((l) => l.trim()).filter(Boolean);
+  const locLine = lines.find((l) => l.includes("·") && /\bago\b/i.test(l));
+  return locLine ? locLine.split("·")[0].trim() : "";
+}
+
+// Same idea as extractCompanyName: prefer the JSON-LD JobPosting's location
+// (stable, structured) and only fall back to site-specific selectors - which
+// are the first thing to break whenever a job board reshuffles its DOM -
+// when that isn't present.
+function extractJobLocation() {
+  const jsonLoc = jsonLdLocation(readJobPostingJsonLd());
+  if (jsonLoc) return jsonLoc;
+
+  const host = location.hostname;
+  let loc = "";
+  if (host.includes("linkedin.com")) {
+    loc = textOfFirst([
+      ".job-details-jobs-unified-top-card__primary-description-container .tvm__text",
+      ".jobs-unified-top-card__bullet",
+      ".topcard__flavor--bullet"
+    ]) || extractLinkedInLocationFromTopCard();
+  } else if (host.includes("indeed.com")) {
+    loc = textOfFirst(["[data-testid='job-location']", ".jobsearch-JobInfoHeader-subtitle > div"]);
+  } else if (host.includes("glassdoor.com")) {
+    loc = textOfFirst(["[data-test='location']"]);
+  } else if (host.includes("greenhouse.io")) {
+    loc = textOfFirst([".location"]);
+  } else if (host.includes("lever.co")) {
+    loc = textOfFirst([".posting-categories .location", ".sort-by-time.posting-category"]);
+  } else if (host.includes("myworkdayjobs.com")) {
+    // Workday's data-automation-id attributes are a stable platform-wide
+    // convention across every company's Workday-hosted career site, unlike
+    // the CSS classes (which are generated/obfuscated per deploy).
+    loc = textOfFirst(['[data-automation-id="locations"]', '[data-automation-id="subtitle"]']);
+  }
+  return loc.replace(/\s+/g, " ").trim();
 }
 
 // Strips common legal-entity suffixes so "Acme Inc." and "Acme" line up
@@ -903,6 +1187,53 @@ function checkReferral(referrals) {
   return { found: false, companyGuess: guess };
 }
 
+// ---- Application Tracker snapshot ----
+// One-shot combination of the extractors above, used by the popup's
+// "Add to Tracker" button - reuses extractJobDescription/extractCompanyName
+// rather than re-implementing page scraping.
+
+function cleanTitleForPosition(title, company) {
+  let t = (title || "")
+    .replace(/\s*[|\-–—]\s*(LinkedIn|Indeed|Glassdoor|Greenhouse|Lever)\b.*$/i, "")
+    .trim();
+  // Job-page <title> tags often tack the company name on too (LinkedIn in
+  // particular: "<Position> | <Company>") - strip it now that we know what it
+  // is, so "position" doesn't end up as "Junior Developer | Acme Corp".
+  if (company && company.trim()) {
+    const escaped = company.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    t = t.replace(new RegExp(`\\s*[|\\-–—]\\s*${escaped}\\s*$`, "i"), "").trim();
+  }
+  return t;
+}
+
+function extractPositionTitle(company) {
+  const posting = readJobPostingJsonLd();
+  const jsonTitle = jsonLdTitle(posting);
+  if (jsonTitle) return jsonTitle;
+
+  if (location.hostname.includes("myworkdayjobs.com")) {
+    // Same rationale as the Workday location selector above: data-automation-id
+    // is a stable platform convention, not a per-deploy generated class name.
+    const workdayTitle = textOfFirst(['[data-automation-id="jobPostingHeader"]']);
+    if (workdayTitle) return workdayTitle;
+  }
+
+  return cleanTitleForPosition(document.title, company);
+}
+
+function extractApplicationSnapshot() {
+  const jd = extractJobDescription();
+  const company = extractCompanyName();
+  return {
+    company,
+    position: extractPositionTitle(company),
+    jobUrl: jd.url,
+    jobDescription: jd.text,
+    source: jd.source,
+    location: extractJobLocation()
+  };
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && message.type === "EXTRACT_JD") {
     try {
@@ -967,6 +1298,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && message.type === "CHECK_REFERRAL") {
     try {
       sendResponse({ ok: true, ...checkReferral(message.referrals) });
+    } catch (err) {
+      sendResponse({ ok: false, error: String((err && err.message) || err) });
+    }
+    return true;
+  }
+
+  if (message && message.type === "EXTRACT_APPLICATION_SNAPSHOT") {
+    try {
+      sendResponse({ ok: true, ...extractApplicationSnapshot() });
     } catch (err) {
       sendResponse({ ok: false, error: String((err && err.message) || err) });
     }
