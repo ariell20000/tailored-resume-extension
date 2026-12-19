@@ -1,6 +1,8 @@
 const jdEl = document.getElementById("jd");
 const jdSourceEl = document.getElementById("jdSource");
 const resumeStatusEl = document.getElementById("resumeStatus");
+const onboardingCardEl = document.getElementById("onboardingCard");
+const onboardingOpenBtn = document.getElementById("onboardingOpenSettings");
 const genStatusEl = document.getElementById("genStatus");
 const generateBtn = document.getElementById("generate");
 
@@ -80,10 +82,12 @@ function setResumeStatus() {
   chrome.storage.local.get(["masterResume"], (data) => {
     masterResume = data.masterResume || "";
     if (!masterResume.trim()) {
-      resumeStatusEl.textContent = "No master resume saved yet — click \"Settings\" first.";
-      resumeStatusEl.classList.add("warn");
+      resumeStatusEl.textContent = "";
+      resumeStatusEl.classList.remove("warn");
+      if (onboardingCardEl) onboardingCardEl.hidden = false;
       generateBtn.disabled = true;
     } else {
+      if (onboardingCardEl) onboardingCardEl.hidden = true;
       resumeStatusEl.textContent = `Master resume loaded (${masterResume.length.toLocaleString()} characters).`;
       resumeStatusEl.classList.remove("warn");
       generateBtn.disabled = false;
@@ -121,6 +125,12 @@ document.getElementById("editResume").addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
 });
 
+if (onboardingOpenBtn) {
+  onboardingOpenBtn.addEventListener("click", () => {
+    chrome.runtime.openOptionsPage();
+  });
+}
+
 document.getElementById("reextract").addEventListener("click", extractFromActiveTab);
 
 generateBtn.addEventListener("click", async () => {
@@ -149,7 +159,7 @@ generateBtn.addEventListener("click", async () => {
   generateBtn.disabled = true;
   genStatusEl.textContent = isLocalProvider
     ? "Generating with the local model..."
-    : `Prompt copied. Opening ${providerLabel} — press Ctrl+V then Enter there to send it.`;
+    : `Prompt copied. Opening ${providerLabel} — paste (Ctrl+V / Cmd+V) and press Enter.`;
   genStatusEl.classList.remove("warn");
   genStatusEl.classList.add("ok");
 
@@ -168,7 +178,7 @@ generateBtn.addEventListener("click", async () => {
       // after this and finishes with a notification, not a response here.
       genStatusEl.textContent = response.local
         ? "Running in the background — a notification will confirm when the PDF is ready."
-        : `${providerLabel} is open — paste (Ctrl+V) and press Enter there. A notification will confirm when the PDF is ready.`;
+        : `${providerLabel} is open — paste (Ctrl+V / Cmd+V) and press Enter there. A notification will confirm when the PDF is ready.`;
     }
   );
 });

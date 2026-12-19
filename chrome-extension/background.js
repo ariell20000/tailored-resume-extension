@@ -438,7 +438,8 @@ async function finishGeneration(tabId, resumeData, filenameHint, closeTabWhenDon
     // Local save helper is optional (not installed/registered, or Mac/Linux) —
     // fall back to a clean browser download named with company & position.
     const dataUrl = "data:application/pdf;base64," + bytesToBase64(pdfBytes);
-    const filenameBase = safeFilename(filenameHint || (resumeData.header && resumeData.header.name));
+    const headerName = resumeData && resumeData.header && resumeData.header.name;
+    const filenameBase = safeFilename(headerName || filenameHint);
     const roleTag = [company, position].filter(Boolean).map(safeFilename).join(" - ");
     const downloadFilename = roleTag ? `${filenameBase} - ${roleTag}.pdf` : `${filenameBase} - Tailored Resume.pdf`;
     await chrome.downloads.download({
@@ -617,7 +618,7 @@ chrome.runtime.onConnect.addListener((port) => {
   let lastMode = null;
 
   const timeoutTimer = setTimeout(() => {
-    failGeneration("Timed out waiting for Claude's reply.");
+    failGeneration("Timed out waiting for the AI's reply.");
   }, 480000);
 
   port.onMessage.addListener((msg) => {
@@ -671,7 +672,7 @@ chrome.runtime.onConnect.addListener((port) => {
     } else if (mode === "interviewPrep") {
       failInterviewPrep(msg.error || "The AI did not return a usable answer.");
     } else {
-      failGeneration(msg.error || "Claude did not return usable content.");
+      failGeneration(msg.error || "The AI did not return usable content.");
     }
   });
 

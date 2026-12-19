@@ -17,6 +17,13 @@
   </header>
 
   <div id="resumeStatus" class="status"></div>
+  <div id="onboardingCard" class="onboarding" hidden>
+    <div class="onboarding-title">Welcome! 1-minute setup</div>
+    <div class="onboarding-desc">
+      Paste your resume once — or click <b>Load sample resume</b> in Settings to test it right away.
+    </div>
+    <button id="onboardingOpenSettings" type="button" class="primary">Open Settings to Get Started</button>
+  </div>
 
   <section>
     <div class="section-head">
@@ -60,7 +67,7 @@
   <details class="help">
     <summary>How each feature works</summary>
     Copies the prompt and opens your chosen AI site (change it in <b>Settings</b> →
-    AI Provider) — press Ctrl+V then Enter there to send it (these sites block scripted
+    AI Provider) — press Ctrl+V (Cmd+V on Mac) then Enter there to send it (these sites block scripted
     input, so that one step stays manual). Everything after that is automatic: the extension
     watches for the reply, builds the PDF locally in your resume's format, and saves it straight to
     your Downloads folder (or auto-sorts it into company folders if you set up the optional Windows helper).

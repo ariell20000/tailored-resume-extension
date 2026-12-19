@@ -51,15 +51,16 @@ flowchart LR
 ## Quick Start (2–3 minutes — Windows, Mac & Linux)
 
 **No terminal, no Python, no Git, and no coding knowledge required.**
+Make sure you're logged into a free **[claude.ai](https://claude.ai)** account in Chrome *(or switch to ChatGPT / Gemini / local Ollama anytime in Settings)*.
 
 ### 1. Download the extension
-- [**Click here to download the ZIP**](https://github.com/ariell20000/tailored-resume-extension/archive/refs/heads/main.zip) *(or click the green **Code** button above → **Download ZIP**; if a GitHub Release is published, you can also grab it from **Releases**)*.
-- **Unzip** the downloaded file into a folder you won't delete (for example, `Documents\tailored-resume-extension`).
+- [**Click here to download the extension (ZIP)**](https://github.com/ariell20000/tailored-resume-extension/releases/latest/download/tailored-resume-builder.zip) *(from [Releases](https://github.com/ariell20000/tailored-resume-extension/releases) — or click the green **Code** button → **Download ZIP**)*.
+- **Unzip** the downloaded file into a folder you won't delete (for example, `Documents\tailored-resume-builder`) — Chrome reads the extension from this folder, so keep it there.
 
 ### 2. Add it to Google Chrome
 1. Open Chrome, type `chrome://extensions` in the address bar, and press **Enter**.
 2. Turn on **Developer mode** (the toggle in the **top-right** corner).
-3. Click **Load unpacked** (top-left) and choose the **`chrome-extension`** folder inside the folder you unzipped.
+3. Click **Load unpacked** (top-left) and select the **`chrome-extension`** folder inside the folder you just unzipped.
 4. You'll see **Tailored Resume Builder** appear.
 5. Click the **puzzle-piece icon** in Chrome's toolbar (top-right) and click the **Pin** icon next to **Tailored Resume Builder** so it stays visible.
 
